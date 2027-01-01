@@ -38,14 +38,23 @@ Christmas Island (`CX`), Cocos (`CC`) and Norfolk Island (`NF`) are separate fro
 
       "extraChecklists": [{"id": "S123456789", "person": "Brooke Gibbons"}]
 
+## An update is slow
+
+A run usually takes a few minutes, and Mondays take longer. The log shows its progress. After 30 minutes it saves what it has, and the next run carries on from there.
+
 ## What counts
 
 Species only. Subspecies count as their species. Hybrids, "sp." entries and escapees don't count.
 Records that eBird reviewers later reject may still be counted here.
 
-## Privacy
+## eBird's terms and privacy
 
-Only hotspots keep their name, exact position and eBird link. Other locations are rounded to about 10 km and not named, because they may be someone's home. The underlying checklists are still public on eBird.
+The site publishes summaries only: first-seen dates, totals, and a map of areas about 50 km wide. It never publishes checklist records, locations, times or IDs, because eBird doesn't allow its data to be republished in its original form.
+The checklists the updater works from are kept in GitHub's private build cache, never in the repository. If that cache is ever lost, the next runs start again from 1 January and catch up over several evenings.
+
+Keep the site non-commercial, keep the eBird credit in the footer, and don't share the key. These summaries carry the same terms as the data they came from:
+- https://www.birds.cornell.edu/home/ebird-api-terms-of-use/
+- https://www.birds.cornell.edu/home/ebird-data-access-terms-of-use/
 
 ## Testing
 

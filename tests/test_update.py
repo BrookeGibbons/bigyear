@@ -18,11 +18,12 @@ LISTS = {  # id: who, day, county, location, observations
     "S4": ("Ann Lee", "2027-01-03", "ID-BA", loc("ID-BA"), [("myna",)]),
     "S5": ("Ann Lee", "2027-01-10", "ID-BA", loc("ID-BA"), [("emu",)]),
     "S9": ("Someone Else", "2027-01-02", "AU-WA-PER", loc(), [("emu",)])}
-busy = True; fail = set()
+busy = True; fail = set(); down = []
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
         p = urlparse(self.path).path
+        if any(k in p for k in down): self.send_response(503); self.end_headers(); return
         if p in fail: fail.discard(p); self.send_response(503); self.end_headers(); return
         if "taxonomy" in p: out = TAXA
         elif "/region/list/" in p: out = [{"code": c} for c in {"AU": ["AU-WA", "AU-NT"], "AU-WA": ["AU-WA-PER", "AU-WA-ALB"]}[p.split("/")[-1][:-5]]]
@@ -42,8 +43,8 @@ cfg = dict(season=2027, title="T", countries=["AU"], trips=[{"code": "ID", "from
            people=[dict(name="Ann", org="X", ebirdName="Ann Lee"), dict(name="Bob", org="Y", ebirdName="")])
 def run(today, ok=True):
     (tmp / "c.json").write_text(json.dumps(cfg))
-    r = subprocess.run([sys.executable, ROOT / "update.py", "--config", tmp / "c.json", "--out", tmp / "d.json", "--today", today], capture_output=True, text=True,
-        env={**os.environ, "EBIRD_KEY": "k", "EBIRD_PAUSE": "0", "EBIRD_API": f"http://127.0.0.1:{srv.server_port}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"})
+    r = subprocess.run([sys.executable, ROOT / "update.py", "--config", tmp / "c.json", "--state", tmp / "d.json", "--out", tmp / "pub.json", "--today", today], capture_output=True, text=True,
+        env={**os.environ, "EBIRD_KEY": "k", "EBIRD_PAUSE": "0", "EBIRD_RETRY": "0", "EBIRD_API": f"http://127.0.0.1:{srv.server_port}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"})
     assert (r.returncode == 0) == ok, r.stdout + r.stderr
     return json.loads((tmp / "d.json").read_text())
 d = run("2027-01-03"); sp = {(c["p"], c["d"]): c["sp"] for c in d["checklists"]}
@@ -63,4 +64,15 @@ assert any(c["d"] == "2027-01-12" for c in d["checklists"])
 del LISTS["S6"]; d = run("2027-01-13"); assert not any(c["d"] == "2027-01-12" for c in d["checklists"]), "deleted checklist removed"
 before = (tmp / "d.json").read_text(); cfg["extraChecklists"] = [{"id": "S1", "person": "Nobody"}]; run("2027-01-13", ok=False)
 assert (tmp / "d.json").read_text() == before, "a failed run leaves the data alone"
+pub = json.loads((tmp / "pub.json").read_text()); blob = json.dumps(pub)
+assert "checklists" not in pub and "S1" not in blob and "Herdsman" not in blob and "07:30" not in blob, "only summaries are published"
+ann = [g for g in pub["summary"] if g["p"] == "ann" and g["r"] == "AU-WA"][0]
+assert ann["first"] == {"magpie": "2027-01-01", "galah": "2027-01-02"} and ann["lists"] == 2 and ann["hrs"] == 3, ann
+assert {(c["lat"], c["lng"]) for c in pub["cells"] if c["r"] == "AU-WA"} == {(-32, 116)}, pub["cells"]
+# eBird goes down partway: keep what we have, publish it, and carry on from that day next time
+cfg["extraChecklists"] = [{"id": "S1", "person": "Bob"}]; had = len(run("2027-01-13")["checklists"])
+LISTS["S7"] = ("Ann Lee", "2027-01-14", "AU-WA-PER", loc(), [("emu",)]); down[:] = ["2027/1/14", "checklist/view/S1"]
+d = run("2027-01-20"); assert d["resume"] == "2027-01-14" and len(d["checklists"]) == had, d["resume"]
+down.clear(); d = run("2027-01-20"); assert d["resume"] is None and len(d["checklists"]) == had + 1
+before = (tmp / "pub.json").read_text(); down[:] = ["taxonomy"]; run("2027-01-20", ok=False); assert (tmp / "pub.json").read_text() == before
 print("All updater tests passed")

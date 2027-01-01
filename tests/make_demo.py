@@ -1,7 +1,9 @@
 """Writes docs/demo.json: invented people and sightings, for previewing the site at ?demo"""
-import json, random, datetime as dt
+import json, random, sys, datetime as dt
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from update import summarise
 random.seed(11)
 W = """Black Swan|Australian Shelduck|Pacific Black Duck|Musk Duck|Blue-billed Duck|Hardhead|Grey Teal|Australasian Shoveler|Malleefowl|Brush Bronzewing|Common Bronzewing|Crested Pigeon|Laughing Dove|Pallid Cuckoo|Fan-tailed Cuckoo|Tawny Frogmouth|Eurasian Coot|Australasian Swamphen|Spotted Crake|Pied Stilt|Banded Stilt|Red-necked Avocet|Pied Oystercatcher|Sooty Oystercatcher|Red-capped Plover|Hooded Plover|Banded Lapwing|Ruddy Turnstone|Red Knot|Sanderling|Red-necked Stint|Curlew Sandpiper|Common Sandpiper|Grey-tailed Tattler|Common Greenshank|Silver Gull|Pacific Gull|Bridled Tern|Caspian Tern|Fairy Tern|Roseate Tern|Crested Tern|Little Penguin|Wedge-tailed Shearwater|Australasian Gannet|Little Pied Cormorant|Australian Pelican|White-necked Heron|Great Egret|White-faced Heron|Nankeen Night Heron|Glossy Ibis|Straw-necked Ibis|Osprey|Wedge-tailed Eagle|Little Eagle|Swamp Harrier|Whistling Kite|Sacred Kingfisher|Laughing Kookaburra|Rainbow Bee-eater|Nankeen Kestrel|Peregrine Falcon|Red-tailed Black Cockatoo|Carnaby's Black Cockatoo|Baudin's Black Cockatoo|Galah|Long-billed Corella|Regent Parrot|Red-capped Parrot|Western Rosella|Elegant Parrot|Rainbow Lorikeet|Purple-crowned Lorikeet|Rufous Treecreeper|Splendid Fairywren|Red-winged Fairywren|Southern Emu-wren|Western Spinebill|Brown Honeyeater|New Holland Honeyeater|Singing Honeyeater|Red Wattlebird|Western Wattlebird|Spotted Pardalote|Striated Pardalote|Western Gerygone|Yellow-rumped Thornbill|White-browed Scrubwren|Varied Sittella|Black-faced Cuckooshrike|Golden Whistler|Rufous Whistler|Grey Shrikethrush|Grey Butcherbird|Australian Magpie|Grey Currawong|Willie Wagtail|Grey Fantail|Magpie-lark|Australian Raven|Scarlet Robin|Western Yellow Robin|White-breasted Robin|Welcome Swallow|Tree Martin|Silvereye|Mistletoebird|Red-eared Firetail""".split("|")
 E_ = """Australian Brushturkey|Wonga Pigeon|Eastern Koel|Sulphur-crested Cockatoo|Yellow-tailed Black Cockatoo|Australian King Parrot|Crimson Rosella|Eastern Rosella|Superb Lyrebird|Satin Bowerbird|Superb Fairywren|Eastern Spinebill|Noisy Miner|Eastern Whipbird|Pied Currawong|Eastern Yellow Robin|Bell Miner|Powerful Owl""".split("|")
@@ -33,4 +35,4 @@ for (n, o, keen) in P:
 lists.sort(key=lambda c: (c["d"], c["t"]))
 json.dump(dict(season=2027, title="Big Year 2027", updated="2027-03-31T11:30+00:00", scannedTo="2027-03-31", people=people,
     regions={"AU": "Australia", "AU-WA": "Western Australia", "AU-NSW": "New South Wales", "ID": "Indonesia", "ID-BA": "Bali"},
-    species={code[n]: dict(n=n, s="", o=i) for i, n in enumerate(names)}, checklists=lists), open(ROOT / "docs/demo.json", "w"), separators=(",", ":"))
+    species={code[n]: dict(n=n, s="", o=i) for i, n in enumerate(names)}, **summarise(lists)), open(ROOT / "docs/demo.json", "w"), separators=(",", ":"))

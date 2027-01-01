@@ -24,7 +24,7 @@ function start(d) {
   $("#demo").hidden = !demo;
   const h = new URLSearchParams(location.hash.slice(1));
   for (const k of ["region", "org", "who"]) if (h.get(k)) S[k] = h.get(k);
-  const inUse = new Set(D.checklists.flatMap(c => [c.c, c.r]));
+  const inUse = new Set(D.summary.flatMap(c => [c.c, c.r]));
   const countries = [...inUse].filter(r => r && !r.includes("-") && r !== "AU").sort((a, b) => name(a).localeCompare(name(b)));
   const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
   const other = [...inUse].filter(r => r && r.includes("-") && !r.startsWith("AU-")).sort();
@@ -59,16 +59,18 @@ const inRegion = c => !S.region || c.c === S.region || c.r === S.region;
 /* Work out everything for the chosen region. */
 function compute() {
   const per = {};
-  for (const p of D.people) per[p.id] = {p, first: new Map(), lists: [], days: new Set(), hrs: 0, km: 0, full: 0};
-  for (const c of D.checklists) {  // already in date order
-    const s = per[c.p]; if (!s || !inRegion(c)) continue;
-    s.lists.push(c); s.days.add(c.d); s.hrs += c.hrs; s.km += c.km; s.full += c.full;
-    for (const b of c.sp) if (!s.first.has(b)) s.first.set(b, c);
+  for (const p of D.people) per[p.id] = {p, first: new Map(), days: new Map(), lists: 0, full: 0, hrs: 0, km: 0, sum: 0, big: [0, ""]};
+  for (const g of D.summary) {
+    const s = per[g.p]; if (!s || !inRegion(g)) continue;
+    for (const k of ["lists", "full", "hrs", "km", "sum"]) s[k] += g[k];
+    if (g.big[0] > s.big[0]) s.big = g.big;
+    for (const [d, n] of Object.entries(g.days)) s.days.set(d, (s.days.get(d) || 0) + n);
+    for (const [b, d] of Object.entries(g.first)) if (!s.first.has(b) || d < s.first.get(b)) s.first.set(b, d);
   }
   const all = Object.values(per), last = Math.max(num(`${D.season}-01-01`), num(D.scannedTo || `${D.season}-01-01`));
   for (const s of all) {
-    s.n = s.first.size; s.reached = [...s.first.values()].reduce((m, c) => c.d + c.t > m ? c.d + c.t : m, "");
-    const ds = [...s.days].map(num).sort((a, b) => a - b); let run = 0; s.streak = 0;
+    s.n = s.first.size; s.reached = [...s.first.values()].reduce((m, d) => d > m ? d : m, "");
+    const ds = [...s.days.keys()].map(num).sort((a, b) => a - b); let run = 0; s.streak = 0;
     ds.forEach((d, i) => { run = i && d === ds[i - 1] + 1 ? run + 1 : 1; s.streak = Math.max(s.streak, run); });
     s.now = ds.length && last - ds[ds.length - 1] <= 1 ? run : 0;
   }
@@ -76,7 +78,7 @@ function compute() {
   for (const s of all) for (const [b, c] of s.first) { if (!seenBy.has(b)) seenBy.set(b, []); seenBy.get(b).push([s.p.id, c]); }
   for (const s of all) s.only = [...s.first.keys()].filter(b => seenBy.get(b).length === 1).length;
   const shown = all.filter(s => !S.org || s.p.org === S.org);
-  const ranked = shown.filter(s => s.lists.length).sort((a, b) => b.n - a.n || a.reached.localeCompare(b.reached));
+  const ranked = shown.filter(s => s.lists).sort((a, b) => b.n - a.n || a.reached.localeCompare(b.reached) || a.p.name.localeCompare(b.p.name));
   ranked.forEach((s, i) => s.rank = i && ranked[i - 1].n === s.n ? ranked[i - 1].rank : i + 1);
   const d0 = num(`${D.season}-01-01`), e = new Date(last * DAY), d1 = Date.UTC(e.getUTCFullYear(), e.getUTCMonth() + 1, 1) / DAY;
   V = {all, shown, ranked, seenBy, d0, d1, last};
@@ -92,7 +94,7 @@ const where = () => S.region ? (S.region === "AU-ACT" || S.region === "AU-NT" ? 
 function lead() {
   const r = V.ranked, species = new Set(r.flatMap(s => [...s.first.keys()])).size;
   $("#board-h").textContent = S.region ? `Leaderboard for ${where()}` : "Leaderboard";
-  if (!r.length) { $("#lead").textContent = D.checklists.length ? `Nobody has a checklist in ${where()} yet.` : "No sightings yet. The first ones will appear after the next daily update."; return; }
+  if (!r.length) { $("#lead").textContent = D.summary.length ? `Nobody has a checklist in ${where()} yet.` : "No sightings yet. The first ones will appear after the next daily update."; return; }
   const top = r.filter(s => s.n === r[0].n), next = r.find(s => s.n < r[0].n);
   $("#lead").textContent = (top.length > 1 ? `${andList(top.map(s => s.p.name))} are tied on ${plural(top[0].n, "species", "species")}`
     : `${top[0].p.name} leads with ${plural(top[0].n, "species", "species")}` + (next ? `, ${top[0].n - next.n} ahead of ${next.p.name}` : "")) +
@@ -104,7 +106,7 @@ function board() {
   const r = V.ranked, span = V.d1 - V.d0;
   const ax = `<div class="axis" aria-hidden="true"><svg>${months().map(([d, m]) => `<text x="${(d - V.d0) / span * 100}%" y="13">${m}</text>`).join("")}</svg></div>`;
   $("#rows").innerHTML = r.length ? ax + r.map(s => {
-    const per = {}; for (const c of s.first.values()) per[c.d] = (per[c.d] || 0) + 1;
+    const per = {}; for (const d of s.first.values()) per[d] = (per[d] || 0) + 1;
     // Spread each day's new species across that day's slot, so a big day reads as a dense block.
     const ticks = Object.entries(per).map(([d, n]) => Array.from({length: n}, (_, i) => { const x = ((num(d) - V.d0 + (i + .5) / n) / span * 1000).toFixed(1); return `M${x} 0V40`; }).join("")).join("");
     const open = S.open === s.p.id, lead = r[0].n - s.n;
@@ -112,20 +114,19 @@ function board() {
       <span class="rank">${s.rank}</span><span class="who"><b>${esc(s.p.name)}</b>${orgTag(s.p)}</span>
       <svg class="strip" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true"><path d="${ticks}" stroke="${colour(s.p.org)}" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg>
       <span class="total">${s.n}</span><span class="gap">${lead ? lead + " behind" : "in front"}</span></button>${open ? detail(s) : ""}`;
-  }).join("") : `<p class="empty">${D.checklists.length ? "No checklists here yet. Try another region or organisation." : "The leaderboard fills in once the first checklists are collected."}</p>`;
+  }).join("") : `<p class="empty">${D.summary.length ? "No checklists here yet. Try another region or organisation." : "The leaderboard fills in once the first checklists are collected."}</p>`;
   $("#rows").onclick = e => { const b = e.target.closest(".row"); if (!b) return; const id = b.dataset.p; set({open: S.open === id ? "" : id, who: S.open === id ? "" : id}); document.querySelector(`.row[data-p="${CSS.escape(id)}"]`).focus({preventScroll: true}); };
-  const idle = V.shown.filter(s => s.p.joined && !s.lists.length).map(s => s.p.name), out = V.shown.filter(s => !s.p.joined).map(s => s.p.name);
+  const idle = V.shown.filter(s => s.p.joined && !s.lists).map(s => s.p.name), out = V.shown.filter(s => !s.p.joined).map(s => s.p.name);
   $("#waiting").textContent = [idle.length && `No checklists here yet: ${andList(idle)}.`, out.length && `Waiting on eBird names for ${andList(out)}.`].filter(Boolean).join(" ");
 }
 function detail(s) {
-  const newest = [...s.first].sort((a, b) => (b[1].d + b[1].t).localeCompare(a[1].d + a[1].t)).slice(0, 6).map(([b]) => D.species[b].n);
-  const big = s.lists.reduce((m, c) => c.sp.length > m.sp.length ? c : m);
-  const f = [["checklists", s.lists.length], ["days out", s.days.size], ["current streak", plural(s.now, "day")], ["longest streak", plural(s.streak, "day")], ["hours birding", Math.round(s.hrs)], ["kilometres", Math.round(s.km)], ["birds only they have", s.only]];
+  const newest = [...s.first].sort((a, b) => b[1].localeCompare(a[1])).slice(0, 6).map(([b]) => D.species[b].n);
+  const f = [["checklists", s.lists], ["days out", s.days.size], ["current streak", plural(s.now, "day")], ["longest streak", plural(s.streak, "day")], ["hours birding", Math.round(s.hrs)], ["kilometres", Math.round(s.km)], ["birds only they have", s.only]];
   return `<div class="detail"><dl class="facts">${f.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>
-  <p>Newest birds: ${esc(newest.join(", ") || "none yet")}.</p><p>Biggest checklist: ${plural(big.sp.length, "species", "species")} on ${nice(big.d)}${big.hs ? " at " + esc(big.loc) : ""}.</p></div>`;
+  <p>Newest birds: ${esc(newest.join(", ") || "none yet")}.</p><p>Biggest checklist: ${plural(s.big[0], "species", "species")}${s.big[1] ? " on " + nice(s.big[1]) : ""}.</p></div>`;
 }
 function teams() {
-  const t = D.orgs.filter(o => !S.org || o === S.org).map(o => { const m = V.all.filter(s => s.p.org === o && s.lists.length); return {o, m: m.length, n: new Set(m.flatMap(s => [...s.first.keys()])).size, avg: m.length ? m.reduce((a, s) => a + s.n, 0) / m.length : 0}; }).sort((a, b) => b.n - a.n);
+  const t = D.orgs.filter(o => !S.org || o === S.org).map(o => { const m = V.all.filter(s => s.p.org === o && s.lists); return {o, m: m.length, n: new Set(m.flatMap(s => [...s.first.keys()])).size, avg: m.length ? m.reduce((a, s) => a + s.n, 0) / m.length : 0}; }).sort((a, b) => b.n - a.n);
   const max = Math.max(1, ...t.map(x => x.n));
   $("#teamrows").innerHTML = t.map(x => `<div class="team"><b>${esc(x.o)}</b><div class="barw"><div class="bar" style="width:${x.n / max * 82}%;background:${colour(x.o)}"></div><b>${x.n}</b></div>
     <span class="gap" style="display:block">${x.m ? `${plural(x.m, "birder")}, averaging ${Math.round(x.avg)} each` : "No checklists here yet"}</span></div>`).join("");
@@ -135,8 +136,8 @@ function race() {
   $("#legend").innerHTML = [...new Set(r.map(s => s.p.org))].map(o => `<span><i class="dot" style="background:${colour(o)}"></i>${esc(o || "No organisation")}</span>`).join("");
   if (!r.length) { el.innerHTML = `<p class="empty">The race starts with the first checklist.</p>`; return; }
   const W = el.clientWidth || 900, H = Math.max(360, r.length * 19 + 60), L = 38, R = 112, T = 12, B = 28, days = V.last - V.d0 + 1;
-  const series = r.map(s => { const a = new Array(days).fill(0); const add = d => { const i = num(d) - V.d0; if (i < days) a[i]++; };
-    S.metric === "species" ? s.first.forEach(c => add(c.d)) : s.lists.forEach(c => add(c.d));
+  const series = r.map(s => { const a = new Array(days).fill(0); const add = (d, n) => { const i = num(d) - V.d0; if (i < days) a[i] += n; };
+    S.metric === "species" ? s.first.forEach(d => add(d, 1)) : s.days.forEach((n, d) => add(d, n));
     for (let i = 1; i < days; i++) a[i] += a[i - 1]; return {s, a, end: a[days - 1]}; }).sort((a, b) => b.end - a.end);
   const top = Math.max(1, series[0].end), step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find(x => top / x <= 5) || 2000, ymax = Math.ceil(top / step) * step;
   const x = i => L + i / days * (W - L - R), y = v => H - B - v / ymax * (H - T - B);
@@ -157,7 +158,7 @@ function race() {
     tip.innerHTML = `<b>${nice(iso(V.d0 + i))}</b><br>` + [...series].sort((a, b) => b.a[i] - a.a[i]).slice(0, 15).map(q => `${esc(q.s.p.short)} ${q.a[i]}`).join("<br>"); tip.hidden = false;
     tip.style.left = Math.max(4, Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 16)) + "px"; tip.style.top = Math.max(8, Math.min(innerHeight - tip.offsetHeight - 8, e.clientY - 30)) + "px"; };
 }
-const COLS = [["species", "Species", s => s.n], ["only", "Only they have", s => s.only], ["lists", "Checklists", s => s.lists.length], ["full", "Complete checklists", s => s.full], ["days", "Days out", s => s.days.size], ["now", "Streak now", s => s.now], ["streak", "Longest streak", s => s.streak], ["hrs", "Hours", s => s.hrs], ["km", "Km", s => s.km], ["avg", "Species per checklist", s => s.lists.reduce((a, c) => a + c.sp.length, 0) / s.lists.length]];
+const COLS = [["species", "Species", s => s.n], ["only", "Only they have", s => s.only], ["lists", "Checklists", s => s.lists], ["full", "Complete checklists", s => s.full], ["days", "Days out", s => s.days.size], ["now", "Streak now", s => s.now], ["streak", "Longest streak", s => s.streak], ["hrs", "Hours", s => s.hrs], ["km", "Km", s => s.km], ["avg", "Species per checklist", s => s.sum / s.lists]];
 function numbers() {
   const f = COLS.find(c => c[0] === S.col)[2], r = [...V.ranked].sort((a, b) => f(b) - f(a));
   $("#numbers").innerHTML = `<thead><tr><th>Birder</th>${COLS.map(([k, t]) => `<th aria-sort="${S.col === k ? "descending" : "none"}"><button type="button" data-k="${k}" aria-pressed="${S.col === k}">${t}</button></th>`).join("")}</tr></thead><tbody>` +
@@ -174,12 +175,12 @@ function matrix() {
   let rows = [...V.seenBy].map(([b, a]) => ({b, sp: D.species[b], a: new Map(a.filter(([p]) => ids.has(p)))})).filter(x => x.a.size);
   const total = rows.length;
   rows = rows.filter(x => (k === "all" || (k === "one" && x.a.size === 1) || (k === "need" && !x.a.has(id)) || (k === "has" && x.a.has(id)) || (k === "only" && x.a.has(id) && x.a.size === 1)) && (!q || (x.sp.n + " " + x.sp.s).toLowerCase().includes(q)));
-  const firstSeen = x => [...x.a.values()].map(c => c.d).sort()[0];
+  const firstSeen = x => [...x.a.values()].sort()[0];
   rows.sort((a, b) => (S.sort === "new" ? firstSeen(b).localeCompare(firstSeen(a)) : S.sort === "few" ? a.a.size - b.a.size : 0) || a.sp.o - b.sp.o);
   $("#count").textContent = `${rows.length === total ? plural(total, "species", "species") : `${rows.length} of ${total} species`}. Dates show when each person first saw the bird this year.`;
   const on = s => S.who === s.p.id ? "on" : "";
   $("#matrix").innerHTML = `<thead><tr><th>Species</th>${r.map(s => `<th class="${on(s)}" title="${esc(s.p.name)}">${esc(s.p.short)}</th>`).join("")}</tr></thead><tbody>` +
-    (rows.map(x => `<tr><td title="${esc(x.sp.s)}">${esc(x.sp.n)}</td>${r.map(s => { const c = x.a.get(s.p.id); return `<td class="${on(s)}${c && x.a.size === 1 ? " only" : ""}">${c ? nice(c.d) : ""}</td>`; }).join("")}</tr>`).join("") || `<tr><td>No birds match</td></tr>`) + "</tbody>";
+    (rows.map(x => `<tr><td title="${esc(x.sp.s)}">${esc(x.sp.n)}</td>${r.map(s => { const c = x.a.get(s.p.id); return `<td class="${on(s)}${c && x.a.size === 1 ? " only" : ""}">${c ? nice(c) : ""}</td>`; }).join("")}</tr>`).join("") || `<tr><td>No birds match</td></tr>`) + "</tbody>";
 }
 function places() {
   const el = $("#map"); if (!window.L) { el.innerHTML = "<p class='empty'>The map couldn’t be loaded.</p>"; return; }
@@ -192,21 +193,22 @@ function places() {
     if (!window.DEMO) L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {pane: "streets", maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
     dots = L.layerGroup().addTo(map);
   }
-  dots.clearLayers(); const g = new Map();
-  for (const s of V.ranked) for (const c of s.lists) { if (c.lat == null) continue; const k = c.lat + "," + c.lng + c.loc; if (!g.has(k)) g.set(k, {c, sp: new Set(), by: new Map(), orgs: new Set()}); const x = g.get(k); c.sp.forEach(b => x.sp.add(b)); x.orgs.add(s.p.org); if (!x.by.has(s.p.name)) x.by.set(s.p.name, new Set()); c.sp.forEach(b => x.by.get(s.p.name).add(b)); }
+  dots.clearLayers(); const g = new Map(), ids = new Set(V.ranked.map(s => s.p.id));
+  for (const c of D.cells) { if (!inRegion(c) || !ids.has(c.p)) continue; const k = c.lat + "," + c.lng, p = D.byId[c.p]; if (!g.has(k)) g.set(k, {c, n: 0, by: new Map(), orgs: new Set()}); const x = g.get(k); x.n = Math.max(x.n, c.n); x.orgs.add(p.org); x.by.set(p.name, Math.max(c.n, x.by.get(p.name) || 0)); }
   const style = getComputedStyle(document.documentElement);
-  for (const x of [...g.values()].sort((a, b) => b.sp.size - a.sp.size)) {
+  for (const x of [...g.values()].sort((a, b) => b.n - a.n)) {
     const one = x.orgs.size === 1 ? colour([...x.orgs][0]) : "var(--ink)";
-    L.circleMarker([x.c.lat, x.c.lng], {pane: "dots", renderer: L.svg({pane: "dots"}), radius: 5 + Math.sqrt(x.sp.size) * 1.1, weight: 2, color: style.getPropertyValue("--sheet"), fillColor: style.getPropertyValue(one.slice(4, -1)).trim(), fillOpacity: .85})
-      .bindPopup(`<b>${esc(x.c.hs ? x.c.loc : "Personal location near here")}</b><br>${[...x.by].sort((a, b) => b[1].size - a[1].size).map(([n, s]) => `${esc(n)}: ${s.size} species`).join("<br>")}`).addTo(dots);
+    L.circleMarker([x.c.lat, x.c.lng], {pane: "dots", renderer: L.svg({pane: "dots"}), radius: 5 + Math.sqrt(x.n) * 1.1, weight: 2, color: style.getPropertyValue("--sheet"), fillColor: style.getPropertyValue(one.slice(4, -1)).trim(), fillOpacity: .85})
+      .bindPopup(`<b>Most species seen around here</b><br>${[...x.by].sort((a, b) => b[1] - a[1]).map(([n, s]) => `${esc(n)}: ${s} species`).join("<br>")}`).addTo(dots);
   }
   const key = S.region + "|" + S.org, pts = [...g.values()].map(x => [x.c.lat, x.c.lng]);
   if (key !== mapKey && pts.length) { mapKey = key; map.fitBounds(pts, {padding: [30, 30], maxZoom: 9, animate: false}); }
 }
 function latest() {
-  const ev = []; for (const s of V.ranked) { const by = new Map(); for (const [b, c] of s.first) { if (!by.has(c)) by.set(c, []); by.get(c).push(b); } for (const [c, b] of by) ev.push({s, c, b}); }
-  ev.sort((a, b) => (b.c.d + b.c.t).localeCompare(a.c.d + a.c.t));
-  $("#latest").innerHTML = ev.slice(0, 30).map(({s, c, b}) => { const names = b.sort((x, y) => V.seenBy.get(x).length - V.seenBy.get(y).length).map(x => D.species[x].n), more = names.length - 4;
-    const link = c.hs && /^S\d+$/.test(c.id) ? `<a href="https://ebird.org/checklist/${c.id}">${esc(c.loc)}</a>` : c.hs ? esc(c.loc) : "a personal location";
-    return `<li><b>${esc(s.p.name)}</b> added ${more > 1 ? esc(names.slice(0, 4).join(", ")) + ` and ${more} more` : esc(andList(names))}<small>${nice(c.d)}, ${link}, ${esc(name(c.r || c.c))}</small></li>`; }).join("") || `<li>Nothing yet.</li>`;
+  const ev = new Map(), ids = new Set(V.ranked.map(s => s.p.id)), done = new Set();
+  for (const g of D.summary) { if (!inRegion(g) || !ids.has(g.p)) continue;
+    for (const [b, d] of Object.entries(g.first)) { const once = g.p + b; if (V.all.find(s => s.p.id === g.p).first.get(b) !== d || done.has(once)) continue; done.add(once);
+      const k = [d, g.p, g.r].join("|"); if (!ev.has(k)) ev.set(k, {g, d, b: []}); ev.get(k).b.push(b); } }
+  $("#latest").innerHTML = [...ev.values()].sort((a, b) => b.d.localeCompare(a.d)).slice(0, 30).map(({g, d, b}) => { const names = b.sort((x, y) => V.seenBy.get(x).length - V.seenBy.get(y).length).map(x => D.species[x].n), more = names.length - 4;
+    return `<li><b>${esc(D.byId[g.p].name)}</b> added ${more > 1 ? esc(names.slice(0, 4).join(", ")) + ` and ${more} more` : esc(andList(names))}<small>${nice(d)}, ${esc(name(g.r || g.c))}</small></li>`; }).join("") || `<li>Nothing yet.</li>`;
 }
