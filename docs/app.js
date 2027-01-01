@@ -41,6 +41,10 @@ function start(d) {
   $("#tabs").onclick = e => { const b = e.target.closest("button"); if (b) { set({view: b.dataset.v}); const y = $("main").getBoundingClientRect().top + scrollY - 60; if (scrollY > y) scrollTo(0, y); } };
   for (const k of ["region", "org", "who", "show", "sort"]) $("#" + k).onchange = e => set({[k]: e.target.value});
   $("#find").oninput = e => { S.find = e.target.value; matrix(); };
+  $("#me").innerHTML = opt("", "Who are you?") + D.people.filter(p => p.joined).sort((a, b) => a.name.localeCompare(b.name)).map(p => opt(p.id, p.name)).join("");
+  $("#yearlist").href = `https://ebird.org/lifelist?r=world&time=year&year=${D.season}`;
+  $("#yearlist").textContent = `your ${D.season} year list`;
+  $("#me").onchange = check; $("#file").onchange = async e => { const f = e.target.files[0]; if (!f) return; myFile = await f.text(); e.target.value = ""; check(); };
   let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; if (S.view === "race") race(); } });
   render();
 }
@@ -125,7 +129,7 @@ function board() {
   }).join("") : `<p class="empty">${D.summary.length ? "No checklists here yet. Try another region or organisation." : "The leaderboard fills in once the first checklists are collected."}</p>`;
   $("#rows").onclick = e => { const b = e.target.closest(".row"); if (!b || e.target.closest("a")) return; const id = b.dataset.p; S.open = S.open === id ? "" : id; board(); document.querySelector(`.row[data-p="${CSS.escape(id)}"] .more`).focus({preventScroll: true}); };
   const out = V.shown.filter(s => !s.p.joined).map(s => s.p.name);
-  $("#waiting").textContent = ["The lines show when each new species was added. eBird takes about an hour to release new checklists.", out.length && `Waiting on eBird names for ${andList(out)}.`].filter(Boolean).join(" ");
+  $("#waiting").textContent = ["The lines show when each new species was added. eBird takes about an hour to release new checklists. Birds saved only in Merlin don’t count, so log them in eBird.", out.length && `Waiting on eBird names for ${andList(out)}.`].filter(Boolean).join(" ");
 }
 function detail(s) {
   const newest = [...s.first].sort((a, b) => b[1].localeCompare(a[1])).slice(0, 6).map(([b]) => bird(b));
@@ -234,6 +238,50 @@ setInterval(fresh, 6e4);
 // Reopening the app from the home screen after a while gets the newest data.
 const opened = Date.now();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { if (Date.now() - opened > 18e5 && !window.DATA) location.reload(); else fresh(); } });
+
+$("#refresh").onclick = () => location.reload();
+
+/* Check my list: compares someone's own eBird download with the leaderboard, all inside their browser. */
+let myFile = "";
+function csv(text) {
+  const rows = [[]]; let cell = "", quoted = false; text = text.replace(/^\uFEFF/, "");
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) { if (c !== '"') cell += c; else if (text[i + 1] === '"') { cell += c; i++; } else quoted = false; }
+    else if (c === '"') quoted = true;
+    else if (c === ",") { rows[rows.length - 1].push(cell); cell = ""; }
+    else if (c === "\n") { rows[rows.length - 1].push(cell.replace(/\r$/, "")); cell = ""; rows.push([]); }
+    else cell += c;
+  }
+  rows[rows.length - 1].push(cell.replace(/\r$/, "")); return rows.filter(r => r.length > 1);
+}
+function isoDate(s) {  // "2027-01-31" or "31 Jan 2027"
+  const m = /^(\d{1,2}) ([A-Za-z]{3})[a-z]* (\d{4})/.exec(s.trim());
+  return m ? `${m[3]}-${String(MON.findIndex(x => x.toLowerCase() === m[2].toLowerCase()) + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}` : s.trim().slice(0, 10);
+}
+function check() {
+  const out = $("#result"), p = D.byId[$("#me").value];
+  if (!myFile) { out.innerHTML = ""; return; }
+  if (!p) { out.innerHTML = "<p><b>Now choose your name.</b></p>"; return; }
+  const [head, ...rows] = csv(myFile), col = (...n) => head.findIndex(h => n.includes(h.trim().toLowerCase()));
+  const cn = col("common name"), sn = col("scientific name"), dt = col("date"), id = col("subid", "submission id"), cat = col("category");
+  if (cn < 0 || sn < 0 || dt < 0) { out.innerHTML = "<p><b>That doesn’t look like an eBird list.</b> Download it from eBird as a CSV file and try again.</p>"; return; }
+  const year = String(D.season), dated = rows.map(r => ({n: r[cn], s: (r[sn] || "").trim(), d: isoDate(r[dt] || ""), id: id < 0 ? "" : r[id], cat: cat < 0 ? "" : (r[cat] || "").toLowerCase()}));
+  // A life list shows only the first-ever date for each bird, so it can't show this year's birds.
+  if (col("submission id") < 0 && dated.some(r => /^\d{4}/.test(r.d) && !r.d.startsWith(year))) { out.innerHTML = `<p><b>That looks like your life list.</b> Use your ${year} year list instead, or this year’s repeat birds will be missed.</p>`; return; }
+  const mine = new Map(), sci = s => s.split(/\s+/).slice(0, 2).join(" ").toLowerCase(), plain = s => s.replace(/\s*\(.*$/, "").trim().toLowerCase();
+  for (const r of dated) {
+    if (!r.d.startsWith(year) || /\bsp\.|\/| x |hybrid/i.test(r.s + " " + r.n) || /spuh|slash|hybrid/.test(r.cat)) continue;
+    const k = sci(r.s) || plain(r.n); if (!mine.has(k) || r.d < mine.get(k).d) mine.set(k, r);
+  }
+  const have = new Set(), names = new Set();
+  for (const g of D.summary) if (g.p === p.id) for (const b of Object.keys(g.first)) { have.add(sci(D.species[b].s)); names.add(D.species[b].n.toLowerCase()); }
+  const missing = [...mine].filter(([k, r]) => !have.has(k) && !names.has(plain(r.n))).map(([, r]) => r), n = mine.size;
+  if (!n) { out.innerHTML = `<p><b>There are no ${year} birds in that file.</b></p>`; return; }
+  out.innerHTML = !missing.length ? `<p class="ok"><b>All ${n} of your ${year} birds are on the leaderboard.</b></p>`
+    : `<p><b>${plural(missing.length, "bird")} not on the leaderboard yet</b>, out of ${n} in your file:</p><ul>${missing.map(r => `<li><b>${esc(plain(r.n) ? r.n : r.s)}</b> ${nice(r.d)}${/^S\d+$/.test(r.id) ? `, <a href="https://ebird.org/checklist/${r.id}" target="_blank" rel="noopener">see the sighting</a>` : ""}</li>`).join("")}</ul>
+      <p>If you saved it in Merlin, log it again in eBird with the same date and place. If it’s already in eBird, check the checklist isn’t hidden. New checklists can take up to 4 hours to show here.</p>`;
+}
 
 /* Adding the site to a phone's home screen. */
 const STEPS = {

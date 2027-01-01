@@ -11,13 +11,13 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header class="top"><div class="wrap">
   <div class="bar">
     <img class="logo" src="icons/galah.svg" alt="" width="52" height="52">
-    <div class="name"><h1 id="title">Big Year 2027</h1><p id="updated"></p></div>
+    <div class="name"><h1 id="title">Big Year 2027</h1><div class="when"><p id="updated"></p><button type="button" id="refresh" aria-label="Refresh"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2.300 6M20 5v6h-6"/></svg></button></div></div>
     <button type="button" class="pill" id="install">Add to phone</button>
     <a class="pill solid" href="https://ebird.org/home" target="_blank" rel="noopener">Open eBird</a>
   </div>
@@ -61,6 +61,18 @@
       <p id="count" class="note"></p>
       <div class="scroll tall"><table id="matrix"></table></div>
     </section>
+    <section id="check">
+      <h2>Check my list</h2>
+      <p>Find birds that are in your eBird account but not on the leaderboard, such as ones you only saved in Merlin.</p>
+      <ol>
+        <li>Open <a id="yearlist" target="_blank" rel="noopener">your 2027 year list</a> on eBird and log in.</li>
+        <li>Tap the cloud icon or <b>Download</b> to save it as a spreadsheet (CSV) file.</li>
+        <li>Pick your name and that file here.</li>
+      </ol>
+      <div class="tools left"><select id="me" aria-label="Your name"></select><label class="pill" for="file">Choose file</label><input id="file" type="file" accept=".csv,text/csv"></div>
+      <div id="result" role="status"></div>
+      <p class="note">Your file stays on your device. It isn’t uploaded or saved anywhere.</p>
+    </section>
   </div>
 
   <div class="view" id="v-map">
@@ -80,6 +92,6 @@
 </dialog>
 <div id="tip" role="status" hidden></div>
 <script src="vendor/leaflet.js"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

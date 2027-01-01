@@ -113,4 +113,10 @@ dialog ol{padding-left:22px;margin:18px 0 0}dialog li{margin-bottom:10px;padding
  #map{height:58vh}dialog{margin:auto auto 0;max-width:none;width:100%;border-radius:22px 22px 0 0;padding-bottom:calc(28px + env(safe-area-inset-bottom))}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.when{display:flex;align-items:center;gap:4px}
+#refresh{border:0;background:none;color:inherit;width:36px;height:36px;margin:-4px 0 -8px;padding:8px;cursor:pointer;flex:none}
+#refresh svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.500;stroke-linecap:round;stroke-linejoin:round}
+#check p{margin:0 0 12px;max-width:70ch}#check ol,#check ul{margin:0 0 16px;padding-left:22px}#check li{margin-bottom:6px}
+#check label.pill{font-size:16px;color:var(--ink)}#file{position:absolute;opacity:0;width:1px;height:1px;padding:0;min-height:0}#file:focus-visible{outline:0}label:has(+#file:focus-visible){outline:3px solid var(--ink);outline-offset:2px}
+#result:not(:empty){background:var(--hi);border-radius:14px;padding:16px 18px 6px;margin-top:6px}#check .note{margin-top:12px}
 .bird{text-decoration-color:var(--line);text-decoration-thickness:2px}.bird:hover,.bird:focus-visible{text-decoration-color:var(--pink)}
