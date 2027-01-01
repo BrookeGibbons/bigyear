@@ -161,6 +161,56 @@ def public_id(sub_id, hotspot):
     return sub_id if hotspot else "p" + hashlib.sha256(sub_id.encode()).hexdigest()[:14]
 
 
+INAT = os.environ.get("INAT_API", "https://api.inaturalist.org/v1")
+INAT_PAUSE = float(os.environ.get("INAT_PAUSE", "1.1"))  # iNaturalist asks for about one request a second
+LICENCES = {"cc0", "cc-by", "cc-by-nc", "cc-by-sa", "cc-by-nc-sa"}  # free to reuse here with credit
+
+
+def inat(path, **params):
+    time.sleep(INAT_PAUSE)
+    req = urllib.request.Request(f"{INAT}/{path}?" + urllib.parse.urlencode(params),
+                                 headers={"User-Agent": "BigYearLeaderboard (github.com/BrookeGibbons/bigyear)"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r)["results"]
+
+
+def find_photo(name, sci):
+    """An openly licensed photo of a species from iNaturalist, or None."""
+    birds = [t for t in inat("taxa", q=sci, rank="species", is_active="true", per_page=5)
+             if t.get("iconic_taxon_name") == "Aves"]
+    taxon = next((t for t in birds if sci.lower() in (t["name"].lower(), (t.get("matched_term") or "").lower())), None)
+    if not taxon:
+        return None
+
+    def usable(p):
+        return p and p.get("license_code") in LICENCES and not p.get("flags") and "/square." in (p.get("square_url") or p.get("url") or "")
+
+    photo = taxon.get("default_photo")
+    if not usable(photo):
+        full = inat(f"taxa/{taxon['id']}")
+        photo = next((p["photo"] for p in (full[0].get("taxon_photos") or []) if usable(p["photo"])), None) if full else None
+    if not photo:
+        return None
+    return {"id": photo["id"], "u": photo.get("square_url") or photo["url"], "by": photo["attribution"], "lic": photo["license_code"]}
+
+
+def add_photos(species, photos, today):
+    """Look up photos for new species only. Trouble here never stops the leaderboard."""
+    old = (today - dt.timedelta(days=30)).isoformat()
+    todo = [s for s in species if s not in photos or ("u" not in photos[s] and photos[s]["t"] < old)]
+    for code in todo[:120]:
+        try:
+            photos[code] = find_photo(species[code]["n"], species[code]["s"]) or {"t": today.isoformat()}
+        except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as e:
+            print(f"::warning::Photos stopped early ({e}). The next run will carry on.")
+            break
+    if todo:
+        print(f"Photos: {sum('u' in photos.get(s, {}) for s in species)} of {len(species)} species")
+    for code, sp in species.items():
+        if "u" in photos.get(code, {}):
+            sp["ph"] = photos[code]
+
+
 def summarise(lists):
     """Turn checklists into per-person, per-state summaries. No checklist records leave here."""
     groups, cells = {}, {}
@@ -344,7 +394,11 @@ def main():
     used = {s for c in lists.values() for s in c["sp"]}
     species = {s: {"n": taxa[s]["comName"], "s": taxa[s]["sciName"], "o": taxa[s]["taxonOrder"]}
                if s in taxa else old["species"][s] for s in sorted(used)}
-    state = {"season": cfg["season"], "title": cfg["title"], "updated": now.isoformat(timespec="minutes"),
+    for sp in species.values():
+        sp.pop("ph", None)
+    photos = dict(old.get("photos", {}))
+    add_photos(species, photos, today)
+    state = {"photos": photos, "season": cfg["season"], "title": cfg["title"], "updated": now.isoformat(timespec="minutes"),
             "scannedTo": scanned_to, "backfillFrom": back_from,
             "deep": today.isoformat() if deep else old.get("deep"), "seenIds": seen_ids, "children": _children, "matched": matched, "people": people, "regions": regions,
             "species": species, "checklists": sorted(lists.values(), key=lambda c: (c["d"], c["t"], c["id"]))}

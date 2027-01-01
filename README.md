@@ -58,6 +58,10 @@ Keep the site non-commercial, keep the eBird credit in the footer, and don't sha
 - https://www.birds.cornell.edu/home/ebird-api-terms-of-use/
 - https://www.birds.cornell.edu/home/ebird-data-access-terms-of-use/
 
+## Photos
+
+Each new species gets one photo from iNaturalist, looked up once. Only photos licensed for reuse are used, and tapping one shows the photographer and licence. Species with no suitable photo show a blank square and are tried again after 30 days.
+
 ## Testing
 
 `python tests/test_update.py` runs the updater against a pretend eBird server.

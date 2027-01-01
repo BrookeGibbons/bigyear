@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -84,7 +84,7 @@
   </div>
 </main>
 <footer class="wrap">
-<p>Bird data from <a href="https://ebird.org">eBird.org</a>, Cornell Lab of Ornithology, used under <a href="https://www.birds.cornell.edu/home/ebird-data-access-terms-of-use/">eBird’s terms of use</a>. This site isn’t run or endorsed by eBird. Counts cover public checklists only, so they can differ slightly from your own eBird totals.</p></footer>
+<p>Bird data from <a href="https://ebird.org">eBird.org</a>, Cornell Lab of Ornithology, used under <a href="https://www.birds.cornell.edu/home/ebird-data-access-terms-of-use/">eBird’s terms of use</a>. This site isn’t run or endorsed by eBird. Bird photos from <a href="https://www.inaturalist.org">iNaturalist</a>; tap one for its photographer and licence. Counts cover public checklists only, so they can differ slightly from your own eBird totals.</p></footer>
 
 <dialog id="sheet" aria-labelledby="sheet-h">
   <form method="dialog"><button class="close" aria-label="Close">×</button></form>
@@ -94,8 +94,12 @@
   <div class="seg" id="phone" role="group" aria-label="Phone type"></div>
   <ol id="steps"></ol>
 </dialog>
+<dialog id="photo" aria-labelledby="photo-h">
+  <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+  <div id="photo-body"></div>
+</dialog>
 <div id="tip" role="status" hidden></div>
 <script src="vendor/leaflet.js"></script>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

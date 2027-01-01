@@ -113,6 +113,18 @@ const months = () => { const a = []; for (let m = 0; m < 12; m++) { const d = Da
 const profile = p => /^https:\/\/ebird\.org\/profile\/[\w=\/-]+$/.test(p.profile || "") ? p.profile : "";
 // A bird's name, linked to its eBird page. The example data has no real species codes, so it links to Explore.
 const bird = b => `<a class="bird" href="https://ebird.org/${demo ? "explore" : "species/" + encodeURIComponent(b)}" target="_blank" rel="noopener">${esc(D.species[b].n)}</a>`;
+const thumb = b => { const p = D.species[b].ph, n = esc(D.species[b].n); return p ? `<button type="button" class="th" data-b="${esc(b)}" aria-label="Photo of ${n}"><img src="${esc(p.u)}" width="42" height="42" loading="lazy" alt=""></button>` : ""; };
+const thumbs = list => { const t = list.map(thumb).join(""); return t ? `<div class="ths">${t}</div>` : ""; };
+function showPhoto(b) {
+  const sp = D.species[b], p = sp.ph, seen = (V.seenBy.get(b) || []).map(([id, d]) => [D.byId[id].short, d]).sort((x, y) => x[1].localeCompare(y[1]));
+  $("#photo-body").innerHTML = `<img src="${esc(p.u.replace("/square.", "/medium."))}" alt="${esc(sp.n)}"><h2 id="photo-h">${esc(sp.n)}</h2><p class="sci">${esc(sp.s)}</p>
+    ${seen.length ? `<p>Seen by ${andList(seen.map(([n, d]) => `${esc(n)} (${nice(d)})`))}.</p>` : ""}
+    <a class="pill solid" href="https://ebird.org/species/${encodeURIComponent(b)}" target="_blank" rel="noopener">See it on eBird</a>
+    <p class="note">Photo: <a href="https://www.inaturalist.org/photos/${Number(p.id)}" target="_blank" rel="noopener">${esc(p.by)}</a>, via iNaturalist</p>`;
+  $("#photo").showModal();
+}
+document.addEventListener("click", e => { const t = e.target.closest(".th"); if (t) showPhoto(t.dataset.b); });
+$("#photo").onclick = e => { if (e.target.id === "photo") e.target.close(); };
 const ini = p => p.name.split(" ").map(w => w[0]).slice(0, 2).join("");
 function board() {
   const r = V.listed, span = V.d1 - V.d0;
@@ -132,10 +144,10 @@ function board() {
   $("#waiting").textContent = ["The lines show when each new species was added. eBird takes about an hour to release new checklists. Birds saved only in Merlin don’t count, so log them in eBird.", out.length && `Waiting on eBird names for ${andList(out)}.`].filter(Boolean).join(" ");
 }
 function detail(s) {
-  const newest = [...s.first].sort((a, b) => b[1].localeCompare(a[1])).slice(0, 6).map(([b]) => bird(b));
+  const newest = [...s.first].sort((a, b) => b[1].localeCompare(a[1])).slice(0, 6).map(([b]) => b);
   const f = [["checklists", s.lists], ["days out", s.days.size], ["current streak", plural(s.now, "day")], ["longest streak", plural(s.streak, "day")], ["hours birding", Math.round(s.hrs)], ["kilometres", Math.round(s.km)], ["birds only they have", s.only]];
   return `<div class="detail"><dl class="facts">${f.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>
-  <p>Newest birds: ${newest.join(", ") || "none yet"}.</p><p>Biggest checklist: ${plural(s.big[0], "species", "species")}${s.big[1] ? " on " + nice(s.big[1]) : ""}.</p>${profile(s.p) ? `<a class="pill" href="${esc(profile(s.p))}" target="_blank" rel="noopener">${esc(s.p.short)}’s eBird profile</a>` : ""}</div>`;
+  <p>Newest birds: ${newest.map(bird).join(", ") || "none yet"}.</p>${thumbs(newest)}<p>Biggest checklist: ${plural(s.big[0], "species", "species")}${s.big[1] ? " on " + nice(s.big[1]) : ""}.</p>${profile(s.p) ? `<a class="pill" href="${esc(profile(s.p))}" target="_blank" rel="noopener">${esc(s.p.short)}’s eBird profile</a>` : ""}</div>`;
 }
 function teams() {
   const t = D.orgs.filter(o => !S.org || o === S.org).map(o => { const m = V.all.filter(s => s.p.org === o && s.lists); return {o, m: m.length, n: new Set(m.flatMap(s => [...s.first.keys()])).size, avg: m.length ? m.reduce((a, s) => a + s.n, 0) / m.length : 0}; }).sort((a, b) => b.n - a.n);
@@ -192,7 +204,7 @@ function matrix() {
   $("#count").textContent = `${rows.length === total ? plural(total, "species", "species") : `${rows.length} of ${total} species`}. Dates show when each person first saw the bird this year.`;
   const on = s => S.who === s.p.id ? "on" : "";
   $("#matrix").innerHTML = `<thead><tr><th>Species</th>${r.map(s => `<th class="${on(s)}" title="${esc(s.p.name)}">${esc(s.p.short)}</th>`).join("")}</tr></thead><tbody>` +
-    (rows.map(x => `<tr><td title="${esc(x.sp.s)}">${bird(x.b)}</td>${r.map(s => { const c = x.a.get(s.p.id); return `<td class="${on(s)}${c && x.a.size === 1 ? " only" : ""}">${c ? nice(c) : ""}</td>`; }).join("")}</tr>`).join("") || `<tr><td>No birds match</td></tr>`) + "</tbody>";
+    (rows.map(x => `<tr><td title="${esc(x.sp.s)}"><div class="bn">${thumb(x.b) || '<span class="th none"></span>'}<span>${bird(x.b)}</span></div></td>${r.map(s => { const c = x.a.get(s.p.id); return `<td class="${on(s)}${c && x.a.size === 1 ? " only" : ""}">${c ? nice(c) : ""}</td>`; }).join("")}</tr>`).join("") || `<tr><td>No birds match</td></tr>`) + "</tbody>";
 }
 function places() {
   const el = $("#map"); if (!window.L) { el.innerHTML = "<p class='empty'>The map couldn’t be loaded.</p>"; return; }
@@ -222,8 +234,8 @@ function latest() {
   for (const g of D.summary) { if (!inRegion(g) || !ids.has(g.p)) continue;
     for (const [b, d] of Object.entries(g.first)) { const once = g.p + b; if (V.all.find(s => s.p.id === g.p).first.get(b) !== d || done.has(once)) continue; done.add(once);
       const k = [d, g.p, g.r].join("|"); if (!ev.has(k)) ev.set(k, {g, d, b: []}); ev.get(k).b.push(b); } }
-  $("#latest").innerHTML = [...ev.values()].sort((a, b) => b.d.localeCompare(a.d)).slice(0, 30).map(({g, d, b}) => { const names = b.sort((x, y) => V.seenBy.get(x).length - V.seenBy.get(y).length).map(bird), more = names.length - 4;
-    return `<li><b>${esc(D.byId[g.p].name)}</b> added ${more > 1 ? names.slice(0, 4).join(", ") + ` and ${more} more` : andList(names)}<small>${nice(d)}, ${esc(name(g.r || g.c))}</small></li>`; }).join("") || `<li>Nothing yet.</li>`;
+  $("#latest").innerHTML = [...ev.values()].sort((a, b) => b.d.localeCompare(a.d)).slice(0, 30).map(({g, d, b}) => { b.sort((x, y) => V.seenBy.get(x).length - V.seenBy.get(y).length); const names = b.map(bird), more = names.length - 4;
+    return `<li><b>${esc(D.byId[g.p].name)}</b> added ${more > 1 ? names.slice(0, 4).join(", ") + ` and ${more} more` : andList(names)}<small>${nice(d)}, ${esc(name(g.r || g.c))}</small>${thumbs(b.slice(0, 4))}</li>`; }).join("") || `<li>Nothing yet.</li>`;
 }
 
 /* When the data was last collected, e.g. "Updated 25 min ago". */
