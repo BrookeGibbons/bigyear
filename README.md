@@ -1,6 +1,6 @@
 # Big Year 2027 Comp
 
-A leaderboard built from the group's public eBird checklists. GitHub collects new checklists every evening and republishes the site.
+A leaderboard built from the group's public eBird checklists. GitHub looks for new checklists every 3 hours and republishes the site.
 
 ## Set it up (about 10 minutes)
 
@@ -18,29 +18,31 @@ Add `?demo` to the site's address to see it with made-up data.
 
 `ebirdName` must be the name shown on that person's eBird checklists, **not** their username. Capitals don't matter.
 Leave it as `""` until you know it, so that a stranger with the same name isn't counted.
-When you add someone, the next run goes back to 1 January for them.
+`profile` makes their name on the leaderboard link to their eBird profile. Ask each person to open their own profile on eBird and send you the address, which looks like `https://ebird.org/profile/MTIzNDU2`. eBird only shows profiles to people who are logged in.
+When you add someone, the next runs go back to 1 January for them. That takes many requests, so add people as early as you can: later in the year it could take days to catch up.
 
 ## Overseas trips
 
-Australia is always checked. Checking every country each day would put too much load on eBird, so list trips as they come up:
+Western Australia is checked thoroughly, and the other states more lightly. eBird limits how many requests it answers, so overseas places aren't checked at all unless you list them. Please list trips as they come up:
 
     "trips": [{"code": "ID", "from": "2027-05-01", "to": "2027-05-14"}]
 
-`code` is the region code in the address of its eBird page (`ID` is Indonesia, `US-CA` is California).
+`code` is the region code in the address of its eBird page (`ID` is Indonesia, `US-CA` is California). For a trip to a busy eastern state, such as `AU-NSW`, adding it here makes the check more thorough.
 If the trip is already over, run **Actions > Update leaderboard > Run workflow** with enough days to reach back to it.
 Christmas Island (`CX`), Cocos (`CC`) and Norfolk Island (`NF`) are separate from Australia in eBird, so add those as trips too.
 
 ## A checklist is missing
 
 - It may be hidden in eBird, or the person's name may not be public.
-- It was entered late. Each run checks the last 3 days, and Monday evening's checks 14. For anything older, run the workflow with more days.
+- It was entered late. Each run checks the last 3 days, and once each Monday the last 14. For anything older, run the workflow with more days.
 - It was shared, and eBird listed only one observer. Credit it by hand:
 
       "extraChecklists": [{"id": "S123456789", "person": "Brooke Gibbons"}]
 
-## An update is slow
+## eBird's request limit
 
-A run usually takes a few minutes, and Mondays take longer. The log shows its progress. After 30 minutes it saves what it has, and the next run carries on from there.
+If the log says "too many requests (error 429)", eBird is asking us to slow down. The run saves what it has and stops, and a later run carries on. Don't keep pressing **Run workflow**, as that makes it worse.
+Each run sends at most 200 requests, about one every 1.5 seconds. Please don't raise that without asking eBird.
 
 ## What counts
 
@@ -50,7 +52,7 @@ Records that eBird reviewers later reject may still be counted here.
 ## eBird's terms and privacy
 
 The site publishes summaries only: first-seen dates, totals, and a map of areas about 50 km wide. It never publishes checklist records, locations, times or IDs, because eBird doesn't allow its data to be republished in its original form.
-The checklists the updater works from are kept in GitHub's private build cache, never in the repository. If that cache is ever lost, the next runs start again from 1 January and catch up over several evenings.
+The checklists the updater works from are kept in GitHub's private build cache, never in the repository. If that cache is ever lost, the next runs start again from 1 January and catch up over several days.
 
 Keep the site non-commercial, keep the eBird credit in the footer, and don't share the key. These summaries carry the same terms as the data they came from:
 - https://www.birds.cornell.edu/home/ebird-api-terms-of-use/

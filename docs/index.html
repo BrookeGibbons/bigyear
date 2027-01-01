@@ -2,64 +2,87 @@
 <html lang="en-AU">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#ee5f86">
+<meta name="apple-mobile-web-app-title" content="Big Year">
 <title>Big Year 2027</title>
+<link rel="icon" href="icons/galah.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
-<header class="top">
-  <h1 id="title">Big Year 2027</h1>
-  <p id="lead">Loading sightings…</p>
-  <p id="demo" class="demo" hidden>These birders and sightings are made up, to show how the site will look.</p>
-</header>
-<div class="filters">
-  <div class="seg" id="quick" role="group" aria-label="Region"></div>
-  <label>Other places <select id="region"></select></label>
-  <label>Organisation <select id="org"></select></label>
-  <label>Highlight <select id="who"></select></label>
-</div>
-<main>
-  <section id="board">
-    <h2 id="board-h">Leaderboard</h2>
-    <p class="note">Each line is a species, placed on the day that person first saw it this year. Select a row for more.</p>
-    <div id="rows"></div>
-    <p id="waiting" class="note"></p>
-  </section>
-  <section id="teams">
-    <h2>Organisations</h2>
-    <div id="teamrows"></div>
-  </section>
-  <section id="race">
-    <div class="head"><h2>The race so far</h2><div class="seg" id="metric" role="group" aria-label="Measure"></div></div>
-    <div id="legend" class="legend"></div>
-    <div id="chart"></div>
-  </section>
-  <section id="stats">
-    <h2>All the numbers</h2>
-    <div class="scroll"><table id="numbers"></table></div>
-  </section>
-  <section id="species">
-    <h2>Who has seen what</h2>
-    <div class="controls">
-      <label>Show <select id="show"></select></label>
-      <label>Sort by <select id="sort"><option value="tax">eBird order</option><option value="new">Newest first</option><option value="few">Seen by fewest</option></select></label>
-      <label>Find a bird <input id="find" type="search" autocomplete="off"></label>
+<header class="top"><div class="wrap">
+  <div class="bar">
+    <img class="logo" src="icons/galah.svg" alt="" width="52" height="52">
+    <h1 id="title">Big Year 2027</h1>
+    <div class="links">
+      <button type="button" class="pill" id="install">Add to phone</button>
+      <a class="pill solid" href="https://ebird.org/home" target="_blank" rel="noopener">Open eBird</a>
     </div>
-    <p id="count" class="note"></p>
-    <div class="scroll tall"><table id="matrix"></table></div>
-  </section>
-  <section id="where" class="split">
-    <div><h2>Where we’ve birded</h2><div id="map"></div>
-      <p class="note">Each circle covers an area about 50 km wide. Bigger circles mean more species.</p></div>
-    <div><h2>Latest additions</h2><ol id="latest"></ol></div>
-  </section>
+  </div>
+  <p id="lead">Loading sightings…</p>
+  <p id="updated"></p>
+  <p id="demo" hidden>Made-up birders and sightings, to show how it looks.</p>
+</div></header>
+<nav id="tabs" aria-label="Sections">
+  <button type="button" data-v="board"><svg viewBox="0 0 24 24"><path d="M4 20v-7h5v7M9.500 20V5h5v15M15 20V9h5v11"/></svg>Leaderboard</button>
+  <button type="button" data-v="race"><svg viewBox="0 0 24 24"><path d="M3 19l6-7 4 3 8-10M15 5h6v6"/></svg>Race</button>
+  <button type="button" data-v="birds"><svg viewBox="0 0 24 24"><path d="M3 17c6 2 13 1 14-7l4-2-4-1c-1-3-6-4-8 0-1 4-3 7-6 10zM10 18v3M13 17v4"/></svg>Birds</button>
+  <button type="button" data-v="map"><svg viewBox="0 0 24 24"><path d="M12 21c5-6 7-9 7-12a7 7 0 10-14 0c0 3 2 6 7 12z"/><circle cx="12" cy="9" r="2.500"/></svg>Map</button>
+</nav>
+<main class="wrap">
+  <div class="filters">
+    <div class="seg" id="quick" role="group" aria-label="Region"></div>
+    <select id="region" aria-label="Other places"></select>
+    <select id="org" aria-label="Organisation"></select>
+  </div>
+
+  <div class="view" id="v-board">
+    <div class="cols">
+      <section><h2 id="board-h">Leaderboard</h2><div id="rows"></div><p id="waiting" class="note"></p></section>
+      <section><h2>Just added</h2><ol id="latest"></ol></section>
+    </div>
+  </div>
+
+  <div class="view" id="v-race">
+    <section>
+      <div class="head"><h2>The race so far</h2><div class="tools"><select id="who" aria-label="Highlight someone"></select><div class="seg" id="metric" role="group" aria-label="Measure"></div></div></div>
+      <div id="legend"></div><div id="chart"></div>
+    </section>
+    <section><h2>Organisations</h2><div id="teamrows"></div></section>
+    <section><h2>All the numbers</h2><div class="scroll"><table id="numbers"></table></div></section>
+  </div>
+
+  <div class="view" id="v-birds">
+    <section>
+      <h2>Who has seen what</h2>
+      <div class="tools left"><input id="find" type="search" placeholder="Find a bird" aria-label="Find a bird" autocomplete="off"><select id="show" aria-label="Show"></select>
+      <select id="sort" aria-label="Sort"><option value="tax">eBird order</option><option value="new">Newest first</option><option value="few">Seen by fewest</option></select></div>
+      <p id="count" class="note"></p>
+      <div class="scroll tall"><table id="matrix"></table></div>
+    </section>
+  </div>
+
+  <div class="view" id="v-map">
+    <section><h2>Where we’ve birded</h2><div id="map"></div><p class="note">Each circle covers an area about 50 km wide. Bigger circles mean more species.</p></section>
+  </div>
 </main>
-<footer><p id="updated"></p>
+<footer class="wrap">
 <p>Bird data from <a href="https://ebird.org">eBird.org</a>, Cornell Lab of Ornithology, used under <a href="https://www.birds.cornell.edu/home/ebird-data-access-terms-of-use/">eBird’s terms of use</a>. This site isn’t run or endorsed by eBird. Counts cover public checklists only, so they can differ slightly from your own eBird totals.</p></footer>
+
+<dialog id="sheet" aria-labelledby="sheet-h">
+  <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+  <img src="icons/galah.svg" alt="" width="72" height="72">
+  <h2 id="sheet-h">Add Big Year to your phone</h2>
+  <button type="button" class="pill solid" id="prompt" hidden>Install now</button>
+  <div class="seg" id="phone" role="group" aria-label="Phone type"></div>
+  <ol id="steps"></ol>
+</dialog>
 <div id="tip" role="status" hidden></div>
 <script src="vendor/leaflet.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

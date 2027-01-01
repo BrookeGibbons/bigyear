@@ -8,7 +8,7 @@ const iso = n => new Date(n * DAY).toISOString().slice(0, 10);
 const nice = d => `${+d.slice(8)} ${MON[+d.slice(5, 7) - 1]}`;
 const plural = (n, one, many = one + "s") => `${n.toLocaleString("en-AU")} ${n === 1 ? one : many}`;
 const andList = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
-let D, S = {region: "", org: "", who: "", metric: "species", show: "all", sort: "tax", find: "", open: "", col: "species"}, map, dots, mapKey, V;
+let D, S = {view: "board", region: "", org: "", who: "", metric: "species", show: "all", sort: "tax", find: "", open: "", col: "species"}, map, dots, mapKey, V;
 
 const demo = /[?&]demo\b/.test(location.search) || window.DEMO;
 (window.DATA ? Promise.resolve(window.DATA) : fetch(demo ? "demo.json" : "data.json", {cache: "no-cache"}).then(r => { if (!r.ok) throw r.status; return r.json(); }))
@@ -23,23 +23,25 @@ function start(d) {
   document.title = $("#title").textContent = D.title;
   $("#demo").hidden = !demo;
   const h = new URLSearchParams(location.hash.slice(1));
-  for (const k of ["region", "org", "who"]) if (h.get(k)) S[k] = h.get(k);
+  for (const k of ["view", "region", "org", "who"]) if (h.get(k)) S[k] = h.get(k);
   const inUse = new Set(D.summary.flatMap(c => [c.c, c.r]));
   const countries = [...inUse].filter(r => r && !r.includes("-") && r !== "AU").sort((a, b) => name(a).localeCompare(name(b)));
   const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
   const other = [...inUse].filter(r => r && r.includes("-") && !r.startsWith("AU-")).sort();
-  $("#region").innerHTML = opt("", "Choose…") + `<optgroup label="Australia">${Object.keys(AU).filter(r => r !== "AU-WA").map(r => opt(r, name(r))).join("")}</optgroup>` +
+  $("#region").innerHTML = opt("", "Other places") + `<optgroup label="Australia">${Object.keys(AU).filter(r => r !== "AU-WA").map(r => opt(r, name(r))).join("")}</optgroup>` +
     (countries.length ? `<optgroup label="Countries">${countries.map(r => opt(r, name(r))).join("")}</optgroup>` : "") +
     (other.length ? `<optgroup label="States and provinces overseas">${other.map(r => opt(r, `${name(r)}, ${name(r.split("-")[0])}`)).join("")}</optgroup>` : "");
-  $("#org").innerHTML = opt("", "Everyone") + D.orgs.map(o => opt(o, o)).join("");
-  $("#who").innerHTML = opt("", "Nobody") + D.people.filter(p => p.joined).map(p => opt(p.id, p.name)).join("");
+  $("#org").innerHTML = opt("", "All organisations") + D.orgs.map(o => opt(o, o)).join("");
+  $("#who").innerHTML = opt("", "Highlight someone") + D.people.filter(p => p.joined).map(p => opt(p.id, p.name)).join("");
   if (S.region && ![...$("#region").options].some(o => o.value === S.region) && !["AU", "AU-WA"].includes(S.region)) S.region = "";
   if (!D.orgs.includes(S.org)) S.org = ""; if (!D.byId[S.who]) S.who = "";
-  seg("#quick", [["", "Everywhere"], ["AU", "Australia"], ["AU-WA", "Western Australia"]], "region");
+  seg("#quick", [["", "World"], ["AU", "Australia"], ["AU-WA", "WA"]], "region");
   seg("#metric", [["species", "Species"], ["lists", "Checklists"]], "metric");
+  if (!document.getElementById("v-" + S.view)) S.view = "board";
+  $("#tabs").onclick = e => { const b = e.target.closest("button"); if (b) { set({view: b.dataset.v}); const y = $("main").getBoundingClientRect().top + scrollY - 60; if (scrollY > y) scrollTo(0, y); } };
   for (const k of ["region", "org", "who", "show", "sort"]) $("#" + k).onchange = e => set({[k]: e.target.value});
   $("#find").oninput = e => { S.find = e.target.value; matrix(); };
-  let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; race(); } });
+  let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; if (S.view === "race") race(); } });
   render();
 }
 function seg(sel, items, key) {
@@ -48,7 +50,7 @@ function seg(sel, items, key) {
 }
 function set(o) {
   Object.assign(S, o);
-  const h = new URLSearchParams(); for (const k of ["region", "org", "who"]) if (S[k]) h.set(k, S[k]);
+  const h = new URLSearchParams(); for (const k of ["view", "region", "org", "who"]) if (S[k] && S[k] !== "board") h.set(k, S[k]);
   try { history.replaceState(null, "", "#" + h); } catch {}
   render();
 }
@@ -87,55 +89,58 @@ function render() {
   compute();
   for (const [s, k] of [["#quick", "region"], ["#metric", "metric"]]) document.querySelectorAll(s + " button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === S[k]));
   $("#region").value = ["", "AU", "AU-WA"].includes(S.region) ? "" : S.region; $("#org").value = S.org; $("#who").value = S.who;
-  lead(); board(); teams(); race(); numbers(); showOptions(); matrix(); places(); latest();
-  $("#updated").textContent = D.updated ? `Last updated ${new Date(D.updated).toLocaleString("en-AU", {dateStyle: "long", timeStyle: "short"})}.` : "";
+  document.body.dataset.view = S.view;
+  for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== "v-" + S.view;
+  document.querySelectorAll("#tabs button").forEach(b => b.dataset.v === S.view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  lead();
+  ({board() { board(); latest(); }, race() { teams(); race(); numbers(); }, birds() { showOptions(); matrix(); }, map: places})[S.view]();
+  fresh();
 }
 const where = () => S.region ? (S.region === "AU-ACT" || S.region === "AU-NT" ? "the " : "") + name(S.region) : "the world";
 function lead() {
-  const r = V.ranked, species = new Set(r.flatMap(s => [...s.first.keys()])).size;
+  const r = V.ranked, seen = r.filter(s => s.n);
   $("#board-h").textContent = S.region ? `Leaderboard for ${where()}` : "Leaderboard";
-  if (!r.length) { $("#lead").textContent = D.summary.length ? `Nobody has a checklist in ${where()} yet.` : "No sightings yet. The first ones will appear after the next daily update."; return; }
-  const top = r.filter(s => s.n === r[0].n), next = r.find(s => s.n < r[0].n);
-  $("#lead").textContent = (top.length > 1 ? `${andList(top.map(s => s.p.name))} are tied on ${plural(top[0].n, "species", "species")}`
-    : `${top[0].p.name} leads with ${plural(top[0].n, "species", "species")}` + (next ? `, ${top[0].n - next.n} ahead of ${next.p.name}` : "")) +
-    (r.length > 1 ? `. Together these ${r.length} birders have seen ${species} species${S.region ? ` in ${where()}` : ""}.` : ".");
+  if (!seen.length) { $("#lead").textContent = r.length || D.summary.length ? `No birds counted in ${where()} yet` : "The first birds will appear after the next update"; return; }
+  const top = seen.filter(s => s.n === seen[0].n), next = seen.find(s => s.n < seen[0].n), n = plural(top[0].n, "species", "species");
+  $("#lead").textContent = top.length > 1 ? `${andList(top.map(s => s.p.short))} are tied on ${n}` : `${top[0].p.short} leads with ${n}` + (next ? `, ${top[0].n - next.n} ahead of ${next.p.short}` : "");
 }
 const months = () => { const a = []; for (let m = 0; m < 12; m++) { const d = Date.UTC(D.season, m, 1) / DAY; if (d < V.d1) a.push([d, MON[m]]); } return a; };
-const orgTag = p => `<span class="org"><i class="dot" style="background:${colour(p.org)}"></i>${esc(p.org || "No organisation")}</span>`;
+const profile = p => /^https:\/\/ebird\.org\/profile\/[\w=\/-]+$/.test(p.profile || "") ? p.profile : "";
+const ini = p => p.name.split(" ").map(w => w[0]).slice(0, 2).join("");
 function board() {
   const r = V.ranked, span = V.d1 - V.d0;
-  const ax = `<div class="axis" aria-hidden="true"><svg>${months().map(([d, m]) => `<text x="${(d - V.d0) / span * 100}%" y="13">${m}</text>`).join("")}</svg></div>`;
-  $("#rows").innerHTML = r.length ? ax + r.map(s => {
+  $("#rows").innerHTML = r.length ? r.map(s => {
     const per = {}; for (const d of s.first.values()) per[d] = (per[d] || 0) + 1;
-    // Spread each day's new species across that day's slot, so a big day reads as a dense block.
-    const ticks = Object.entries(per).map(([d, n]) => Array.from({length: n}, (_, i) => { const x = ((num(d) - V.d0 + (i + .5) / n) / span * 1000).toFixed(1); return `M${x} 0V40`; }).join("")).join("");
-    const open = S.open === s.p.id, lead = r[0].n - s.n;
-    return `<button type="button" class="row${S.who === s.p.id ? " on" : ""}" data-p="${s.p.id}" aria-expanded="${open}">
-      <span class="rank">${s.rank}</span><span class="who"><b>${esc(s.p.name)}</b>${orgTag(s.p)}</span>
-      <svg class="strip" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true"><path d="${ticks}" stroke="${colour(s.p.org)}" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg>
-      <span class="total">${s.n}</span><span class="gap">${lead ? lead + " behind" : "in front"}</span></button>${open ? detail(s) : ""}`;
+    // One line per species, on the day it was first seen. Big days read as solid blocks.
+    const ticks = Object.entries(per).map(([d, n]) => Array.from({length: n}, (_, i) => `M${((num(d) - V.d0 + (i + .5) / n) / span * 1000).toFixed(1)} 0V40`).join("")).join("");
+    const open = S.open === s.p.id, url = profile(s.p), nm = esc(s.p.name);
+    return `<div class="p${s.rank === 1 && s.n ? " first" : ""}"><div class="row" data-p="${s.p.id}">
+      <span class="rank">${s.rank}</span><span class="av${D.orgs.indexOf(s.p.org) === 2 ? " dk" : ""}" style="background:${colour(s.p.org)}" aria-hidden="true">${esc(ini(s.p))}</span>
+      <span class="nm"><b>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${nm}</a>` : nm}</b><small>${esc([s.p.org, r[0].n > s.n ? `${r[0].n - s.n} behind` : ""].filter(Boolean).join(", "))}</small></span>
+      <svg class="strip" viewBox="0 0 1000 40" preserveAspectRatio="none" role="img" aria-label="When ${nm} first saw each species"><path d="${ticks}" stroke="${colour(s.p.org)}" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg>
+      <span class="total">${s.n}</span><button type="button" class="more" aria-expanded="${open}" aria-label="Stats for ${nm}"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>${open ? detail(s) : ""}</div>`;
   }).join("") : `<p class="empty">${D.summary.length ? "No checklists here yet. Try another region or organisation." : "The leaderboard fills in once the first checklists are collected."}</p>`;
-  $("#rows").onclick = e => { const b = e.target.closest(".row"); if (!b) return; const id = b.dataset.p; set({open: S.open === id ? "" : id, who: S.open === id ? "" : id}); document.querySelector(`.row[data-p="${CSS.escape(id)}"]`).focus({preventScroll: true}); };
+  $("#rows").onclick = e => { const b = e.target.closest(".row"); if (!b || e.target.closest("a")) return; const id = b.dataset.p; S.open = S.open === id ? "" : id; board(); document.querySelector(`.row[data-p="${CSS.escape(id)}"] .more`).focus({preventScroll: true}); };
   const idle = V.shown.filter(s => s.p.joined && !s.lists).map(s => s.p.name), out = V.shown.filter(s => !s.p.joined).map(s => s.p.name);
-  $("#waiting").textContent = [idle.length && `No checklists here yet: ${andList(idle)}.`, out.length && `Waiting on eBird names for ${andList(out)}.`].filter(Boolean).join(" ");
+  $("#waiting").textContent = [r.length && "The lines show when each new species was added.", idle.length && `No checklists here yet: ${andList(idle)}.`, out.length && `Waiting on eBird names for ${andList(out)}.`].filter(Boolean).join(" ");
 }
 function detail(s) {
   const newest = [...s.first].sort((a, b) => b[1].localeCompare(a[1])).slice(0, 6).map(([b]) => D.species[b].n);
   const f = [["checklists", s.lists], ["days out", s.days.size], ["current streak", plural(s.now, "day")], ["longest streak", plural(s.streak, "day")], ["hours birding", Math.round(s.hrs)], ["kilometres", Math.round(s.km)], ["birds only they have", s.only]];
   return `<div class="detail"><dl class="facts">${f.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>
-  <p>Newest birds: ${esc(newest.join(", ") || "none yet")}.</p><p>Biggest checklist: ${plural(s.big[0], "species", "species")}${s.big[1] ? " on " + nice(s.big[1]) : ""}.</p></div>`;
+  <p>Newest birds: ${esc(newest.join(", ") || "none yet")}.</p><p>Biggest checklist: ${plural(s.big[0], "species", "species")}${s.big[1] ? " on " + nice(s.big[1]) : ""}.</p>${profile(s.p) ? `<a class="pill" href="${esc(profile(s.p))}" target="_blank" rel="noopener">${esc(s.p.short)}’s eBird profile</a>` : ""}</div>`;
 }
 function teams() {
   const t = D.orgs.filter(o => !S.org || o === S.org).map(o => { const m = V.all.filter(s => s.p.org === o && s.lists); return {o, m: m.length, n: new Set(m.flatMap(s => [...s.first.keys()])).size, avg: m.length ? m.reduce((a, s) => a + s.n, 0) / m.length : 0}; }).sort((a, b) => b.n - a.n);
   const max = Math.max(1, ...t.map(x => x.n));
-  $("#teamrows").innerHTML = t.map(x => `<div class="team"><b>${esc(x.o)}</b><div class="barw"><div class="bar" style="width:${x.n / max * 82}%;background:${colour(x.o)}"></div><b>${x.n}</b></div>
-    <span class="gap" style="display:block">${x.m ? `${plural(x.m, "birder")}, averaging ${Math.round(x.avg)} each` : "No checklists here yet"}</span></div>`).join("");
+  $("#teamrows").innerHTML = t.map(x => `<div class="team"><b class="t">${esc(x.o)}</b><div class="barw"><div class="fill" style="width:${x.n / max * 82}%;background:${colour(x.o)}"></div><b>${x.n}</b></div>
+    <span class="soft">${x.m ? `${plural(x.m, "birder")}, averaging ${Math.round(x.avg)} each` : "No checklists here yet"}</span></div>`).join("");
 }
 function race() {
   const el = $("#chart"), r = V.ranked;
   $("#legend").innerHTML = [...new Set(r.map(s => s.p.org))].map(o => `<span><i class="dot" style="background:${colour(o)}"></i>${esc(o || "No organisation")}</span>`).join("");
   if (!r.length) { el.innerHTML = `<p class="empty">The race starts with the first checklist.</p>`; return; }
-  const W = el.clientWidth || 900, H = Math.max(360, r.length * 19 + 60), L = 38, R = 112, T = 12, B = 28, days = V.last - V.d0 + 1;
+  const W = el.clientWidth || 900, H = Math.max(360, r.length * 19 + 60), L = 38, R = W < 500 ? 92 : 112, T = 12, B = 28, days = V.last - V.d0 + 1;
   const series = r.map(s => { const a = new Array(days).fill(0); const add = (d, n) => { const i = num(d) - V.d0; if (i < days) a[i] += n; };
     S.metric === "species" ? s.first.forEach(d => add(d, 1)) : s.days.forEach((n, d) => add(d, n));
     for (let i = 1; i < days; i++) a[i] += a[i - 1]; return {s, a, end: a[days - 1]}; }).sort((a, b) => b.end - a.end);
@@ -201,6 +206,7 @@ function places() {
     L.circleMarker([x.c.lat, x.c.lng], {pane: "dots", renderer: L.svg({pane: "dots"}), radius: 5 + Math.sqrt(x.n) * 1.1, weight: 2, color: style.getPropertyValue("--sheet"), fillColor: style.getPropertyValue(one.slice(4, -1)).trim(), fillOpacity: .85})
       .bindPopup(`<b>Most species seen around here</b><br>${[...x.by].sort((a, b) => b[1] - a[1]).map(([n, s]) => `${esc(n)}: ${s} species`).join("<br>")}`).addTo(dots);
   }
+  map.invalidateSize();
   const key = S.region + "|" + S.org, pts = [...g.values()].map(x => [x.c.lat, x.c.lng]);
   if (key !== mapKey && pts.length) { mapKey = key; map.fitBounds(pts, {padding: [30, 30], maxZoom: 9, animate: false}); }
 }
@@ -212,3 +218,36 @@ function latest() {
   $("#latest").innerHTML = [...ev.values()].sort((a, b) => b.d.localeCompare(a.d)).slice(0, 30).map(({g, d, b}) => { const names = b.sort((x, y) => V.seenBy.get(x).length - V.seenBy.get(y).length).map(x => D.species[x].n), more = names.length - 4;
     return `<li><b>${esc(D.byId[g.p].name)}</b> added ${more > 1 ? esc(names.slice(0, 4).join(", ")) + ` and ${more} more` : esc(andList(names))}<small>${nice(d)}, ${esc(name(g.r || g.c))}</small></li>`; }).join("") || `<li>Nothing yet.</li>`;
 }
+
+/* When the data was last collected, e.g. "Updated 25 minutes ago (1:04 pm)". */
+function fresh() {
+  if (!D || !D.updated) return;
+  const t = new Date(D.updated), now = new Date(), min = Math.max(0, Math.round((now - t) / 6e4)), hr = Math.round(min / 60);
+  const ago = demo || min >= 1440 ? "" : min < 1 ? "just now" : min < 60 ? plural(min, "minute") + " ago" : plural(hr, "hour") + " ago";
+  const clock = t.toLocaleTimeString("en-AU", {hour: "numeric", minute: "2-digit"}), day = t.toLocaleDateString("en-AU", {day: "numeric", month: "short"});
+  const at = t.toDateString() === now.toDateString() ? clock : `${day}, ${clock}`;
+  $("#updated").textContent = `Updated ${ago ? `${ago} (${at})` : at}. Checks eBird every 3 hours.`;
+}
+setInterval(fresh, 6e4);
+// Reopening the app from the home screen after a while gets the newest data.
+const opened = Date.now();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { if (Date.now() - opened > 18e5 && !window.DATA) location.reload(); else fresh(); } });
+
+/* Adding the site to a phone's home screen. */
+const STEPS = {
+  iphone: ["Open this page in <b>Safari</b>.", "Tap the <b>Share</b> button (a square with an arrow pointing up). If you can’t see it, tap <b>⋯</b> first.", "Scroll down and tap <b>Add to Home Screen</b>.", "Tap <b>Add</b>. The galah is now on your home screen."],
+  android: ["Open this page in <b>Chrome</b>.", "Tap the <b>⋮</b> menu at the top right.", "Tap <b>Add to Home screen</b> or <b>Install app</b>.", "Tap <b>Install</b> or <b>Add</b> to finish."]};
+let installer;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installer = e; $("#prompt").hidden = false; });
+addEventListener("appinstalled", () => { installer = null; $("#prompt").hidden = true; $("#sheet").close(); });
+function phone(k) {
+  $("#steps").innerHTML = STEPS[k].map(t => `<li>${t}</li>`).join("");
+  document.querySelectorAll("#phone button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === k));
+}
+$("#phone").innerHTML = `<button type="button" data-v="iphone">iPhone</button><button type="button" data-v="android">Android</button>`;
+$("#phone").onclick = e => { const b = e.target.closest("button"); if (b) phone(b.dataset.v); };
+phone(/Android/i.test(navigator.userAgent) ? "android" : "iphone");
+$("#install").onclick = () => $("#sheet").showModal();
+$("#sheet").onclick = e => { if (e.target.id === "sheet") e.target.close(); };
+$("#prompt").onclick = async () => { if (installer) { installer.prompt(); await installer.userChoice; installer = null; $("#prompt").hidden = true; } };
+if (navigator.standalone) $("#install").hidden = true;

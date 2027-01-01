@@ -13,7 +13,7 @@ names = W + E_ + I; code = {n: f"demo{i}" for i, n in enumerate(names)}
 P = [("Wren Salter", "Team Heron", .92), ("Jay Moreton", "Team Tern", .86), ("Robin Achara", "Team Heron", .7), ("Martin Ng", "Team Osprey", .75), ("Ava Finch", "Team Osprey", .6), ("Phoebe Lark", "Team Tern", .5), ("Teal Okafor", "Team Osprey", .42), ("Kit Swift", "Team Heron", .3), ("Merle Dunn", "", .35)]
 WA = [("Demo Lake", -31.93, 115.80), ("Demo Estuary", -32.58, 115.76), ("Demo Forest", -34.3, 116.1), ("Demo Coast", -35.03, 117.9), ("Demo Wheatbelt Reserve", -31.6, 117.5), ("Demo Mudflats", -17.98, 122.3)]
 OTHER = {"AU-NSW": ("Demo Headland", -33.8, 151.2, E_ + common), "ID-BA": ("Demo Rice Fields", -8.5, 115.3, I)}
-people = [dict(id=n.lower().replace(" ", "-"), name=n, org=o, username="", joined=True) for n, o, _ in P] + [dict(id="sandy-piper", name="Sandy Piper", org="Team Tern", username="", joined=False)]
+people = [dict(id=n.lower().replace(" ", "-"), name=n, org=o, username="", profile="https://ebird.org/profile/demo", joined=True) for n, o, _ in P] + [dict(id="sandy-piper", name="Sandy Piper", org="Team Tern", username="", joined=False)]
 RARE = {"Spotted Crake": "martin-ng", "Malleefowl": "wren-salter", "Blue-billed Duck": "robin-achara", "Roseate Tern": "jay-moreton", "Peregrine Falcon": "merle-dunn", "Southern Emu-wren": "wren-salter", "Little Penguin": "phoebe-lark"}
 lists = []; start = dt.date(2027, 1, 1)
 for (n, o, keen) in P:

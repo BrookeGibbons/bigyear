@@ -5,8 +5,11 @@ The checklist records stay in .state/ (never committed or published). Only deriv
 summaries go on the website: first-seen dates, totals and a coarse map.
 
 Needs only Python 3.9+ and a free eBird API key in the EBIRD_KEY environment variable.
-  python update.py            last 3 days (14 on Mondays), plus any days missed since the last run
-  python update.py --days 60  look further back, e.g. after someone joins late
+  python update.py            last 3 days (14 once each Monday), plus any days missed since the last run
+  python update.py --days 60  look further back, e.g. for checklists entered very late
+
+eBird limits how many requests it will answer. This asks slowly, caps each run, and stops
+when eBird says so; the next run carries on from there. Please don't raise the limits.
 """
 import argparse, datetime as dt, hashlib, http.client, json, os, sys, time
 import urllib.error, urllib.parse, urllib.request
@@ -15,11 +18,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 API = os.environ.get("EBIRD_API", "https://api.ebird.org/v2")
 RETRY = float(os.environ.get("EBIRD_RETRY", "3"))
-PAUSE = float(os.environ.get("EBIRD_PAUSE", "0.25"))  # be gentle with eBird's servers
+PAUSE = float(os.environ.get("EBIRD_PAUSE", "1.5"))  # seconds between requests
+MAX_REQUESTS = int(os.environ.get("EBIRD_MAX", "200"))  # per run
 CAP = 200  # the most checklists eBird returns for one region and day
-BUDGET = float(os.environ.get("EBIRD_MINUTES", "30")) * 60  # then save what we have; the next run carries on
 started = time.monotonic()
 calls = 0
+limited = False  # set once eBird tells us to stop
 
 
 class EbirdTrouble(Exception):
@@ -27,16 +31,19 @@ class EbirdTrouble(Exception):
 
 
 def get(path, **params):
-    """GET one eBird endpoint. Retries hiccups; raises if it still fails."""
-    global calls
+    """GET one eBird endpoint, slowly. Backs off, then stops, if eBird is busy or says we ask too much."""
+    global calls, limited
     url = f"{API}/{path}" + ("?" + urllib.parse.urlencode(params) if params else "")
-    for attempt in range(4):
-        if time.monotonic() - started > BUDGET:
-            raise EbirdTrouble(f"time limit of {BUDGET / 60:.0f} minutes reached")
+    for attempt in range(3):
+        if limited:
+            raise EbirdTrouble("eBird asked us to slow down")
+        if calls >= MAX_REQUESTS:
+            raise EbirdTrouble(f"reached this run's limit of {MAX_REQUESTS} requests")
         time.sleep(PAUSE)
         calls += 1
         if calls % 25 == 0:
             print(f"  {calls} requests in {(time.monotonic() - started) / 60:.1f} min, now on {path}")
+        wait = RETRY * 2 ** attempt
         try:
             req = urllib.request.Request(url, headers={"X-eBirdApiToken": os.environ["EBIRD_KEY"]})
             with urllib.request.urlopen(req, timeout=30) as r:
@@ -44,14 +51,22 @@ def get(path, **params):
         except urllib.error.HTTPError as e:
             if e.code in (401, 403):
                 sys.exit("eBird rejected the API key. Check the EBIRD_KEY secret.")
-            if e.code not in (429, 500, 502, 503, 504):
+            if e.code == 429:
+                asked = e.headers.get("Retry-After") or ""
+                wait = int(asked) if asked.isdigit() else RETRY * 20
+                problem = "eBird says we're sending too many requests (error 429)"
+                if attempt or wait > 300:  # one polite wait, then leave it for the next run
+                    limited = True
+                    raise EbirdTrouble(problem)
+            elif e.code in (500, 502, 503, 504):
+                problem = f"eBird answered with error {e.code}"
+            else:
                 raise
-            problem = f"eBird answered with error {e.code}"
         except (OSError, ValueError, http.client.HTTPException) as e:  # no answer, or a broken one
             problem = f"no proper answer from eBird ({e})"
-        if attempt < 3:
-            print(f"  {problem}; trying again")
-            time.sleep(RETRY * 2 ** attempt)
+        if attempt < 2:
+            print(f"  {problem}; waiting {wait:.0f} seconds")
+            time.sleep(wait)
     raise EbirdTrouble(problem)
 
 
@@ -70,21 +85,39 @@ def children(region):
     return _children[region]
 
 
-def feed(region, day):
-    """All checklists for a region and day. Splits busy regions. Returns (rows, complete)."""
-    rows = get(f"product/lists/{region}/{day.year}/{day.month}/{day.day}", maxResults=CAP)
+def feed(region, day, seen, split, thorough):
+    """Checklists for a region and day, newest submissions first. Returns (rows, floor):
+    every checklist numbered from floor upwards is in rows, so a known one that isn't has gone.
+
+    eBird returns at most 200. Because we look every few hours, the newest 200 normally reach back to
+    what we saw last time, so nothing is missed. If they don't, busy regions can be split into smaller ones.
+    """
+    path, key = f"product/lists/{region}/{day.year}/{day.month}/{day.day}", f"{region} {day}"
+    rows = get(path, maxResults=CAP, sortKey="creation_dt")
+    ids = [int(r["subId"][1:]) for r in rows]
+    last = None if thorough else seen.get(key)
     if len(rows) < CAP:
-        return rows, True
-    found, complete = {r["subId"]: r for r in rows}, True
-    kids = children(region)
-    if not kids:
-        print(f"  note: {region} on {day} hit eBird's {CAP}-checklist limit; some may be missing")
-        return rows, False
-    for kid in kids:
-        sub, ok = feed(kid, day)
-        complete &= ok
-        found.update({r["subId"]: r for r in sub})
-    return list(found.values()), complete
+        seen[key] = max(ids + [seen.get(key) or 0])
+        return rows, 0
+    newest_first = sum(a > b for a, b in zip(ids, ids[1:])) > 0.8 * len(ids)
+    if last and newest_first and min(ids) <= last:
+        seen[key] = max(ids + [last])
+        return rows, min(ids)
+    if not newest_first:
+        print(f"  note: eBird didn't list {region} newest first, so this check is less reliable")
+    found, floor = {r["subId"]: r for r in rows}, 0
+    kids = children(region) if split else []
+    if kids:
+        for kid in kids:
+            sub, low = feed(kid, day, seen, split, thorough)
+            floor = max(floor, low)
+            found.update({r["subId"]: r for r in sub})
+    else:
+        floor = float("inf")
+        found.update({r["subId"]: r for r in get(path, maxResults=CAP, sortKey="obs_dt")})
+        print(f"  note: {region} on {day} is very busy; some checklists may be missing")
+    seen[key] = max(ids)
+    return list(found.values()), floor
 
 
 def region_name(code, cache):
@@ -180,28 +213,45 @@ def main():
         if ebird:
             wanted[ebird] = pid
         people.append({"id": pid, "name": p["name"], "org": p.get("org", ""),
-                       "username": p.get("username", ""), "joined": bool(ebird)})
+                       "username": p.get("username", ""), "profile": p.get("profile", ""), "joined": bool(ebird)})
 
     # Someone whose eBird name is new (or changed) needs the whole season checked.
     matched = {pid: name for name, pid in wanted.items()}
     newcomers = [pid for pid, name in matched.items() if old.get("matched", {}).get(pid) != name]
-    span = args.days or (14 if today.weekday() == 0 else 3)
-    first = last_day - dt.timedelta(days=span - 1)
+    deep = today.weekday() == 0 and old.get("deep") != today.isoformat()
+    recent = last_day - dt.timedelta(days=(14 if deep else 3) - 1)
     if old.get("scannedTo"):
-        first = min(first, dt.date.fromisoformat(old["scannedTo"]) - dt.timedelta(days=2))
+        recent = min(recent, dt.date.fromisoformat(old["scannedTo"]) - dt.timedelta(days=2))
+    recent = max(recent, season_start)
+    # Going back over older days: newcomers, a request for more days, or finishing an earlier job.
+    starts = [dt.date.fromisoformat(d) for d in (old.get("backfillFrom"), old.get("resume")) if d]
     if newcomers or not old.get("scannedTo"):
-        first = season_start
-    if old.get("resume"):  # the last run stopped early
-        first = min(first, dt.date.fromisoformat(old["resume"]))
-    first = max(first, season_start)
+        starts.append(season_start)
+    if args.days:
+        starts.append(last_day - dt.timedelta(days=args.days - 1))
+    back = max(min(starts), season_start) if starts else None
+    _children.update(old.get("children", {}))
+    horizon = (last_day - dt.timedelta(days=20)).isoformat()
+    seen_ids = {k: v for k, v in old.get("seenIds", {}).items() if k[-10:] >= horizon}
 
     regions = dict(old.get("regions", {}))
     lists = {c["id"]: c for c in old.get("checklists", []) if matched.get(c["p"]) == old.get("matched", {}).get(c["p"])}
 
     print("Loading eBird's species list")
-    taxa = {t["speciesCode"]: t for t in get("ref/taxonomy/ebird", fmt="json", locale="en_AU")}
+    cache = args.state.with_name("taxonomy.json")
+    if cache.exists() and time.time() - json.loads(cache.read_text(encoding="utf-8"))["at"] < 30 * 86400:
+        taxa = json.loads(cache.read_text(encoding="utf-8"))["taxa"]
+    else:
+        try:
+            full = get("ref/taxonomy/ebird", fmt="json", locale="en_AU")
+        except EbirdTrouble as e:
+            sys.exit(f"Couldn't start: {e}. Nothing was changed; the next run will try again.")
+        keep = ("speciesCode", "comName", "sciName", "category", "taxonOrder", "reportAs")
+        taxa = {t["speciesCode"]: {k: t[k] for k in keep if k in t} for t in full}
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps({"at": time.time(), "taxa": taxa}, ensure_ascii=False), encoding="utf-8")
 
-    def add(sub_id, pid, where):
+    def add(sub_id, pid, where, n=None):
         v = get(f"product/checklist/view/{sub_id}")
         if not v["obsDt"].startswith(str(cfg["season"])):
             return None
@@ -212,7 +262,7 @@ def main():
             where = {"c": country, "r": state, "hs": False, "loc": "Location not shown"}
         row = {"id": public_id(sub_id, where["hs"]), "p": pid, "d": v["obsDt"][:10], "t": v["obsDt"][11:16],
                **where, "hrs": round(v.get("durationHrs") or 0, 2), "km": round(v.get("effortDistanceKm") or 0, 2),
-               "full": bool(v.get("allObsReported")), "sp": countable(v.get("obs"), taxa)}
+               "full": bool(v.get("allObsReported")), "sp": countable(v.get("obs"), taxa), "n": n, "sid": int(sub_id[1:]), "checked": today.isoformat()}
         # eBird gives its own species count, so check ours against it.
         theirs, ours = v.get("numSpecies"), len(row["sp"])
         if theirs is not None and abs(theirs - ours) > max(2, theirs * 0.1):
@@ -222,31 +272,47 @@ def main():
         lists[row["id"]] = row
         return row["id"]
 
-    def scan(day):
-        areas = list(cfg.get("countries", []))
-        areas += [t["code"] for t in cfg.get("trips", []) if t["from"] <= day.isoformat() <= t["to"]]
+    home = cfg.get("home", ["AU-WA"])
+
+    def scan(day, thorough):
+        trips = [t["code"] for t in cfg.get("trips", []) if t["from"] <= day.isoformat() <= t["to"]]
+        areas = home + trips + [s for c in cfg.get("countries", []) for s in children(c)]
         for area in dict.fromkeys(areas):
-            rows, complete = feed(area, day)
-            seen = set()
+            rows, floor = feed(area, day, seen_ids, area in home + trips, thorough)
+            ours = set()
             for r in rows:
                 pid = wanted.get(norm(r.get("userDisplayName")))
-                if pid:
-                    seen.add(add(r["subId"], pid, place(r["loc"], regions)))
-            if complete:  # drop checklists that were deleted, hidden or moved to another day
-                for cid, c in list(lists.items()):
-                    if (c["d"] == day.isoformat() and cid not in seen and not c.get("extra")
-                            and (c["c"] == area or c["r"] == area)):
-                        del lists[cid]
-            print(f"{day} {area}: {len(rows)} checklists, {len(seen - {None})} from the group")
+                if not pid:
+                    continue
+                where, n = place(r["loc"], regions), r.get("numSpecies")
+                known = lists.get(public_id(r["subId"], where["hs"]))
+                # Open a checklist when it's new or changed, and otherwise once a day to catch edits.
+                if known and known["p"] == pid and known.get("n") == n and known.get("checked") == today.isoformat():
+                    ours.add(known["id"])
+                else:
+                    ours.add(add(r["subId"], pid, where, n))
+            for cid, c in list(lists.items()):  # drop checklists that were deleted, hidden or moved to another day
+                if (c["d"] == day.isoformat() and cid not in ours and not c.get("extra")
+                        and (c["c"] == area or c["r"] == area) and c.get("sid", 0) >= floor):
+                    del lists[cid]
+            print(f"{day} {area}: {len(rows)} checklists, {len(ours - {None})} from the group")
 
-    day, stopped = first, None
+    scanned_to, back_from = old.get("scannedTo"), back and back.isoformat()
     try:
-        while day <= last_day:
-            scan(day)
+        day = recent
+        while day <= last_day and not (back and back <= recent):
+            scan(day, False)
             day += dt.timedelta(days=1)
+        if not (back and back <= recent):
+            scanned_to = last_day.isoformat()
+        while back and back <= last_day:
+            scan(back, True)
+            back += dt.timedelta(days=1)
+            back_from = back.isoformat()
+        scanned_to, back_from = last_day.isoformat(), None
     except EbirdTrouble as e:
-        stopped = day.isoformat()
-        print(f"::warning::Stopped early on {day}: {e}. Saving what was found; the next run carries on from there.")
+        deep = False
+        print(f"::warning::Stopped early: {e}. Saving what was found; the next run carries on.")
 
     extras = {c["id"]: c for c in lists.values() if c.get("extra")}
     for c in [c for c in lists.values() if c.get("extra")]:
@@ -256,12 +322,15 @@ def main():
         if pid not in {p["id"] for p in people}:
             sys.exit(f"extraChecklists: nobody is called {x['person']!r}.")
         # The same checklist can be credited to several people, so the ID includes the person.
+        kept = f"{public_id(x['id'], False)}-{pid}"
+        if extras.get(kept, {}).get("checked") == today.isoformat():
+            lists[kept] = extras[kept]
+            continue
         before = dict(lists)
         try:
             cid = add(x["id"], pid, None)
         except EbirdTrouble as e:  # keep the copy from last time
             print(f"::warning::Couldn't check extra checklist {x['id']}: {e}")
-            kept = f"{public_id(x['id'], False)}-{pid}"
             if kept in extras:
                 lists[kept] = extras[kept]
             continue
@@ -276,9 +345,11 @@ def main():
     species = {s: {"n": taxa[s]["comName"], "s": taxa[s]["sciName"], "o": taxa[s]["taxonOrder"]}
                if s in taxa else old["species"][s] for s in sorted(used)}
     state = {"season": cfg["season"], "title": cfg["title"], "updated": now.isoformat(timespec="minutes"),
-            "scannedTo": last_day.isoformat(), "resume": stopped, "matched": matched, "people": people, "regions": regions,
+            "scannedTo": scanned_to, "backfillFrom": back_from,
+            "deep": today.isoformat() if deep else old.get("deep"), "seenIds": seen_ids, "children": _children, "matched": matched, "people": people, "regions": regions,
             "species": species, "checklists": sorted(lists.values(), key=lambda c: (c["d"], c["t"], c["id"]))}
-    public = {k: state[k] for k in ("season", "title", "updated", "scannedTo", "people", "regions", "species")}
+    public = {k: state[k] for k in ("season", "title", "updated", "people", "regions", "species")}
+    public["scannedTo"] = last_day.isoformat()
     public |= {"source": "Summaries derived from eBird.org data", "terms": "https://www.birds.cornell.edu/home/ebird-data-access-terms-of-use/"}
     public |= summarise(state["checklists"])
     for path, data in ((args.state, state), (args.out, public)):
