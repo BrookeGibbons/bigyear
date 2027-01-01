@@ -112,7 +112,7 @@ def countable(obs, taxa):
     """Species codes that count: subspecies roll up; hybrids, 'sp.' and escapees don't count."""
     codes = set()
     for o in obs or []:
-        if o.get("exoticCategory") == "X" or o.get("present") is False:
+        if o.get("exoticCategory") == "X":  # eBird's "present" field is not a yes/no for the bird, so ignore it
             continue
         t = taxa.get(o["speciesCode"])
         if not t:
@@ -213,6 +213,12 @@ def main():
         row = {"id": public_id(sub_id, where["hs"]), "p": pid, "d": v["obsDt"][:10], "t": v["obsDt"][11:16],
                **where, "hrs": round(v.get("durationHrs") or 0, 2), "km": round(v.get("effortDistanceKm") or 0, 2),
                "full": bool(v.get("allObsReported")), "sp": countable(v.get("obs"), taxa)}
+        # eBird gives its own species count, so check ours against it.
+        theirs, ours = v.get("numSpecies"), len(row["sp"])
+        if theirs is not None and abs(theirs - ours) > max(2, theirs * 0.1):
+            sample = (v.get("obs") or [{}])[0]
+            flags = {k: sample.get(k) for k in ("speciesCode", "present", "exoticCategory", "howManyStr")}
+            print(f"::warning::eBird counts {theirs} species on a checklist but we counted {ours}. First entry: {flags}")
         lists[row["id"]] = row
         return row["id"]
 
