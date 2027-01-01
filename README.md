@@ -1,4 +1,4 @@
-# Big Year 2027
+# Big Year 2027 Comp
 
 A leaderboard built from the group's public eBird checklists. GitHub collects new checklists every evening and republishes the site.
 
