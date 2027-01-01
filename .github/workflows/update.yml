@@ -1,0 +1,58 @@
+name: Update leaderboard
+on:
+  schedule:
+    - cron: "23 11 * * *"   # 7:23 pm Perth
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Days to look back (leave blank for the usual)"
+        required: false
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: leaderboard
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Restore the private working data
+        uses: actions/cache/restore@v4
+        with:
+          path: .state
+          key: checklists-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: checklists-
+      - name: Collect checklists from eBird
+        env:
+          EBIRD_KEY: ${{ secrets.EBIRD_KEY }}
+          DAYS: ${{ inputs.days }}
+        run: python -u update.py ${DAYS:+--days "$DAYS"}
+      - name: Keep the private working data for next time
+        uses: actions/cache/save@v4
+        with:
+          path: .state
+          key: checklists-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Save the new summaries
+        run: |
+          git config user.name "leaderboard-bot"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/data.json
+          git diff --cached --quiet || git commit -m "Update sightings"
+          git pull --rebase && git push
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: deploy
+        uses: actions/deploy-pages@v4
