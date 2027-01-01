@@ -82,8 +82,12 @@ function compute() {
   const shown = all.filter(s => !S.org || s.p.org === S.org);
   const ranked = shown.filter(s => s.lists).sort((a, b) => b.n - a.n || a.reached.localeCompare(b.reached) || a.p.name.localeCompare(b.p.name));
   ranked.forEach((s, i) => s.rank = i && ranked[i - 1].n === s.n ? ranked[i - 1].rank : i + 1);
+  // Everyone else on eBird is listed on zero, tied for last.
+  const zero = shown.filter(s => s.p.joined && !s.lists).sort((a, b) => a.p.name.localeCompare(b.p.name));
+  const tied = ranked.find(s => !s.n); zero.forEach(s => s.rank = tied ? tied.rank : ranked.length + 1);
+  const listed = [...ranked, ...zero];
   const d0 = num(`${D.season}-01-01`), e = new Date(last * DAY), d1 = Date.UTC(e.getUTCFullYear(), e.getUTCMonth() + 1, 1) / DAY;
-  V = {all, shown, ranked, seenBy, d0, d1, last};
+  V = {all, shown, ranked, listed, seenBy, d0, d1, last};
 }
 function render() {
   compute();
@@ -107,7 +111,7 @@ const profile = p => /^https:\/\/ebird\.org\/profile\/[\w=\/-]+$/.test(p.profile
 const bird = b => `<a class="bird" href="https://ebird.org/${demo ? "explore" : "species/" + encodeURIComponent(b)}" target="_blank" rel="noopener">${esc(D.species[b].n)}</a>`;
 const ini = p => p.name.split(" ").map(w => w[0]).slice(0, 2).join("");
 function board() {
-  const r = V.ranked, span = V.d1 - V.d0;
+  const r = V.listed, span = V.d1 - V.d0;
   $("#rows").innerHTML = r.length ? r.map(s => {
     const per = {}; for (const d of s.first.values()) per[d] = (per[d] || 0) + 1;
     // One line per species, on the day it was first seen. Big days read as solid blocks.
@@ -120,8 +124,8 @@ function board() {
       <span class="total">${s.n}</span><button type="button" class="more" aria-expanded="${open}" aria-label="Stats for ${nm}"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>${open ? detail(s) : ""}</div>`;
   }).join("") : `<p class="empty">${D.summary.length ? "No checklists here yet. Try another region or organisation." : "The leaderboard fills in once the first checklists are collected."}</p>`;
   $("#rows").onclick = e => { const b = e.target.closest(".row"); if (!b || e.target.closest("a")) return; const id = b.dataset.p; S.open = S.open === id ? "" : id; board(); document.querySelector(`.row[data-p="${CSS.escape(id)}"] .more`).focus({preventScroll: true}); };
-  const idle = V.shown.filter(s => s.p.joined && !s.lists).map(s => s.p.name), out = V.shown.filter(s => !s.p.joined).map(s => s.p.name);
-  $("#waiting").textContent = [r.length && "The lines show when each new species was added.", idle.length && `No checklists here yet: ${andList(idle)}.`, out.length && `Waiting on eBird names for ${andList(out)}.`].filter(Boolean).join(" ");
+  const out = V.shown.filter(s => !s.p.joined).map(s => s.p.name);
+  $("#waiting").textContent = ["The lines show when each new species was added. eBird takes about an hour to release new checklists.", out.length && `Waiting on eBird names for ${andList(out)}.`].filter(Boolean).join(" ");
 }
 function detail(s) {
   const newest = [...s.first].sort((a, b) => b[1].localeCompare(a[1])).slice(0, 6).map(([b]) => bird(b));
@@ -162,9 +166,9 @@ function race() {
     tip.innerHTML = `<b>${nice(iso(V.d0 + i))}</b><br>` + [...series].sort((a, b) => b.a[i] - a.a[i]).slice(0, 15).map(q => `${esc(q.s.p.short)} ${q.a[i]}`).join("<br>"); tip.hidden = false;
     tip.style.left = Math.max(4, Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 16)) + "px"; tip.style.top = Math.max(8, Math.min(innerHeight - tip.offsetHeight - 8, e.clientY - 30)) + "px"; };
 }
-const COLS = [["species", "Species", s => s.n], ["only", "Only they have", s => s.only], ["lists", "Checklists", s => s.lists], ["full", "Complete checklists", s => s.full], ["days", "Days out", s => s.days.size], ["now", "Streak now", s => s.now], ["streak", "Longest streak", s => s.streak], ["hrs", "Hours", s => s.hrs], ["km", "Km", s => s.km], ["avg", "Species per checklist", s => s.sum / s.lists]];
+const COLS = [["species", "Species", s => s.n], ["only", "Only they have", s => s.only], ["lists", "Checklists", s => s.lists], ["full", "Complete checklists", s => s.full], ["days", "Days out", s => s.days.size], ["now", "Streak now", s => s.now], ["streak", "Longest streak", s => s.streak], ["hrs", "Hours", s => s.hrs], ["km", "Km", s => s.km], ["avg", "Species per checklist", s => s.lists ? s.sum / s.lists : 0]];
 function numbers() {
-  const f = COLS.find(c => c[0] === S.col)[2], r = [...V.ranked].sort((a, b) => f(b) - f(a));
+  const f = COLS.find(c => c[0] === S.col)[2], r = [...V.listed].sort((a, b) => f(b) - f(a));
   $("#numbers").innerHTML = `<thead><tr><th>Birder</th>${COLS.map(([k, t]) => `<th aria-sort="${S.col === k ? "descending" : "none"}"><button type="button" data-k="${k}" aria-pressed="${S.col === k}">${t}</button></th>`).join("")}</tr></thead><tbody>` +
     (r.map(s => `<tr><td>${esc(s.p.name)}</td>${COLS.map(c => `<td>${Math.round(c[2](s)).toLocaleString("en-AU")}</td>`).join("")}</tr>`).join("") || `<tr><td>No checklists here yet</td></tr>`) + "</tbody>";
   $("#numbers").onclick = e => { const b = e.target.closest("button"); if (b) { S.col = b.dataset.k; numbers(); $(`#numbers button[data-k="${S.col}"]`).focus(); } };

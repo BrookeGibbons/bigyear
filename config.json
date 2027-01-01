@@ -9,16 +9,15 @@
     {"name": "Shannon Corrigan",  "org": "Minderoo", "username": "ShanCorrigan",  "ebirdName": "Shannon Corrigan", "profile": ""},
     {"name": "Jordan Goetze",     "org": "Minderoo", "username": "gertza",        "ebirdName": "Jordan Goetze", "profile": ""},
     {"name": "Tanika Shalders",   "org": "DBCA",     "username": "tanikacs",      "ebirdName": "Tanika Shalders", "profile": ""},
-    {"name": "Ange B",            "org": "",         "username": "",              "ebirdName": "", "profile": ""},
     {"name": "Claude Spencer",    "org": "DBCA",     "username": "",              "ebirdName": "Claude Spencer", "profile": ""},
-    {"name": "Aimee Brown",       "org": "DBCA",     "username": "",              "ebirdName": "", "profile": ""},
+    {"name": "Aimee Brown",       "org": "DBCA",     "username": "",              "ebirdName": "Aimee Brown", "profile": ""},
     {"name": "Nicole Hamre",      "org": "DBCA",     "username": "",              "ebirdName": "Nicole Hamre", "profile": ""},
-    {"name": "Harvey Rae",        "org": "",         "username": "",              "ebirdName": "", "profile": ""},
-    {"name": "Georgia Nester",    "org": "Minderoo", "username": "",              "ebirdName": "", "profile": ""},
-        {"name": "Brooke Gibbons",    "org": "UWA",      "username": "brookegibbons", "ebirdName": "Brooke Gibbons", "profile": "https://ebird.org/profile/NjQyNjc4Ng"},
-    {"name": "Matt Navarro",      "org": "UWA",      "username": "",              "ebirdName": "", "profile": ""},
-    {"name": "Jane Prince",       "org": "UWA",      "username": "",              "ebirdName": "", "profile": ""},
-    {"name": "Abbey Gibbons",     "org": "UWA",      "username": "",              "ebirdName": "", "profile": ""}
+    {"name": "Harvey Rae",        "org": "",         "username": "",              "ebirdName": "Harvey Rae", "profile": ""},
+    {"name": "Georgia Nester",    "org": "Minderoo", "username": "",              "ebirdName": "Georgia Nester", "profile": ""},
+    {"name": "Brooke Gibbons",    "org": "UWA",      "username": "brookegibbons", "ebirdName": "Brooke Gibbons", "profile": "https://ebird.org/profile/NjQyNjc4Ng"},
+    {"name": "Matt Navarro",      "org": "UWA",      "username": "",              "ebirdName": "Matt Navarro", "profile": ""},
+    {"name": "Jane Prince",       "org": "UWA",      "username": "",              "ebirdName": "Jane Prince", "profile": ""},
+    {"name": "Abbey Gibbons",     "org": "UWA",      "username": "",              "ebirdName": "Abbey Gibbons", "profile": ""}
   ],
   "extraChecklists": []
 }
