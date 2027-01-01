@@ -12,20 +12,20 @@ h2{font-size:24px;font-weight:700;line-height:1.2;margin:0 0 14px}
 a{color:inherit;text-underline-offset:3px}
 button,select,input{font:inherit;color:var(--ink)}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}
-.top{background:var(--pink);color:var(--onpink);padding-top:max(22px,env(safe-area-inset-top))}
-.top .wrap{padding-bottom:30px}
+.top{background:var(--pink);color:var(--onpink);padding-top:env(safe-area-inset-top)}
+.top .wrap{padding-block:16px}
 .bar{display:flex;align-items:center;gap:14px}
 .logo{border-radius:14px;display:block}
 h1{font-size:34px;font-weight:800;line-height:1;margin:0;letter-spacing:-.01em}
-.links{margin-left:auto;display:flex;gap:8px}
+.name{margin-right:auto;min-width:0}
 .pill{border:2px solid var(--ink);background:none;border-radius:99px;padding:8px 18px;min-height:44px;font-weight:650;text-decoration:none;cursor:pointer;display:inline-flex;align-items:center;white-space:nowrap}
 .top .pill{border-color:var(--onpink);color:var(--onpink)}
 .pill.solid{background:var(--ink);color:var(--bg)}
 .top .pill.solid{background:var(--onpink);color:#fff}
 .top :focus-visible{outline-color:var(--onpink)}
-#lead{font-family:Gabarito,sans-serif;font-size:clamp(25px,3.6vw,40px);font-weight:600;line-height:1.15;margin:30px 0 0;max-width:24ch;text-wrap:balance}
-#updated{margin:14px 0 0;font-weight:600}#updated:empty{display:none}
-#demo{margin:4px 0 0}
+#lead{margin:12px 0 0;font-weight:600}
+#updated{margin:5px 0 0;font-size:15px;line-height:1.25;font-weight:550}#updated span{white-space:nowrap}
+#demo{margin:10px 0 0;font-size:15px}
 #tabs{position:sticky;top:0;z-index:1100;background:var(--sheet);border-bottom:1px solid var(--line);display:flex;gap:4px;padding-inline:max(0px,calc((100vw - 1160px)/2))}
 #tabs button{border:0;background:none;padding:14px 20px 11px;border-bottom:3px solid transparent;font-weight:600;color:var(--soft);cursor:pointer;display:inline-flex;gap:8px;align-items:center}
 #tabs button[aria-current=page]{color:var(--ink);border-color:var(--pink)}
@@ -93,12 +93,13 @@ dialog ol{padding-left:22px;margin:18px 0 0}dialog li{margin-bottom:10px;padding
 .close{float:right;border:0;background:var(--grid);border-radius:50%;width:44px;height:44px;font-size:24px;line-height:1;cursor:pointer}
 @media(prefers-color-scheme:dark){.av{color:#17121b}}
 @media(display-mode:standalone){#install{display:none}}
+#install[hidden]{display:none}
 @media(max-width:1000px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){
  .wrap{padding-inline:16px}select,input{font-size:16px}
- .top .wrap{padding-bottom:22px}.bar{flex-wrap:wrap;gap:12px}.logo{width:44px;height:44px;border-radius:12px}h1{font-size:29px}
- .links{margin:0;width:100%}.links .pill{flex:1;justify-content:center}
- #lead{margin-top:20px}
+ .top .wrap{padding-block:10px}.bar{flex-wrap:wrap;gap:8px 11px}.logo{width:44px;height:44px;border-radius:12px}h1{font-size:23px}
+ .name{flex:1}#updated{font-size:13.500px;margin-top:3px}.top .pill{min-height:40px;padding:6px 15px}
+ #install{order:1;width:100%;justify-content:center}
  body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
  #tabs{position:fixed;inset:auto 0 0;border:0;border-top:1px solid var(--line);padding:0 0 env(safe-area-inset-bottom);gap:0}
  #tabs button{flex:1;flex-direction:column;gap:2px;padding:8px 2px;font-size:12.500px;border:0;min-height:60px;justify-content:center}
@@ -108,7 +109,8 @@ dialog ol{padding-left:22px;margin:18px 0 0}dialog li{margin-bottom:10px;padding
  .row{grid-template-columns:22px 42px minmax(0,1fr) auto 34px;gap:4px 10px}.av{width:42px;height:42px;font-size:16px}.strip{grid-column:3/5;grid-row:2;height:16px;border-radius:4px}.total{font-size:30px;min-width:0}.more{width:34px;margin-right:-8px}
  .detail{padding:16px}.facts{grid-template-columns:repeat(3,1fr)}
  .team{grid-template-columns:1fr;gap:2px;padding:10px 0}.tools>*{flex:1;max-width:none}.tools .seg button{flex:1}#find{flex:1 1 100%}.tools.left select{flex:1 1 40%;min-width:0}
- body:not([data-view=board]) #lead,body:not([data-view=board]) #demo{display:none}
+ body:not([data-view=board]) #demo{display:none}
  #map{height:58vh}dialog{margin:auto auto 0;max-width:none;width:100%;border-radius:22px 22px 0 0;padding-bottom:calc(28px + env(safe-area-inset-bottom))}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.bird{text-decoration-color:var(--line);text-decoration-thickness:2px}.bird:hover,.bird:focus-visible{text-decoration-color:var(--pink)}

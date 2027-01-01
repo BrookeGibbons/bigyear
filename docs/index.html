@@ -11,20 +11,17 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header class="top"><div class="wrap">
   <div class="bar">
     <img class="logo" src="icons/galah.svg" alt="" width="52" height="52">
-    <h1 id="title">Big Year 2027</h1>
-    <div class="links">
-      <button type="button" class="pill" id="install">Add to phone</button>
-      <a class="pill solid" href="https://ebird.org/home" target="_blank" rel="noopener">Open eBird</a>
-    </div>
+    <div class="name"><h1 id="title">Big Year 2027</h1><p id="updated"></p></div>
+    <button type="button" class="pill" id="install">Add to phone</button>
+    <a class="pill solid" href="https://ebird.org/home" target="_blank" rel="noopener">Open eBird</a>
   </div>
   <p id="lead">Loading sightings…</p>
-  <p id="updated"></p>
   <p id="demo" hidden>Made-up birders and sightings, to show how it looks.</p>
 </div></header>
 <nav id="tabs" aria-label="Sections">
@@ -83,6 +80,6 @@
 </dialog>
 <div id="tip" role="status" hidden></div>
 <script src="vendor/leaflet.js"></script>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
