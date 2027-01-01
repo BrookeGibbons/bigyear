@@ -1,7 +1,7 @@
 name: Update leaderboard
 on:
   schedule:
-    - cron: "23 11 * * *"   # 7:23 pm Perth
+    - cron: "23 */3 * * *"   # every 3 hours
   workflow_dispatch:
     inputs:
       days:
@@ -18,7 +18,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 60
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
