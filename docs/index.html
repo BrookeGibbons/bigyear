@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Big Year 2027</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1 id="title">Big Year 2027</h1>
+  <p id="lead">Loading sightings…</p>
+  <p id="demo" class="demo" hidden>These birders and sightings are made up, to show how the site will look.</p>
+</header>
+<div class="filters">
+  <div class="seg" id="quick" role="group" aria-label="Region"></div>
+  <label>Other places <select id="region"></select></label>
+  <label>Organisation <select id="org"></select></label>
+  <label>Highlight <select id="who"></select></label>
+</div>
+<main>
+  <section id="board">
+    <h2 id="board-h">Leaderboard</h2>
+    <p class="note">Each line is a species, placed on the day that person first saw it this year. Select a row for more.</p>
+    <div id="rows"></div>
+    <p id="waiting" class="note"></p>
+  </section>
+  <section id="teams">
+    <h2>Organisations</h2>
+    <div id="teamrows"></div>
+  </section>
+  <section id="race">
+    <div class="head"><h2>The race so far</h2><div class="seg" id="metric" role="group" aria-label="Measure"></div></div>
+    <div id="legend" class="legend"></div>
+    <div id="chart"></div>
+  </section>
+  <section id="stats">
+    <h2>All the numbers</h2>
+    <div class="scroll"><table id="numbers"></table></div>
+  </section>
+  <section id="species">
+    <h2>Who has seen what</h2>
+    <div class="controls">
+      <label>Show <select id="show"></select></label>
+      <label>Sort by <select id="sort"><option value="tax">eBird order</option><option value="new">Newest first</option><option value="few">Seen by fewest</option></select></label>
+      <label>Find a bird <input id="find" type="search" autocomplete="off"></label>
+    </div>
+    <p id="count" class="note"></p>
+    <div class="scroll tall"><table id="matrix"></table></div>
+  </section>
+  <section id="where" class="split">
+    <div><h2>Where we’ve birded</h2><div id="map"></div>
+      <p class="note">Bigger circles mean more species. Personal locations are shown only to the nearest 10 km or so.</p></div>
+    <div><h2>Latest additions</h2><ol id="latest"></ol></div>
+  </section>
+</main>
+<footer><p id="updated"></p>
+<p>Bird data from <a href="https://ebird.org">eBird.org</a>, Cornell Lab of Ornithology. Counts cover public checklists only, so they can differ slightly from your own eBird totals.</p></footer>
+<div id="tip" role="status" hidden></div>
+<script src="vendor/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
