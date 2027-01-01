@@ -101,7 +101,7 @@ function render() {
   for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== "v-" + S.view;
   document.querySelectorAll("#tabs button").forEach(b => b.dataset.v === S.view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   lead();
-  ({board() { board(); latest(); }, race() { teams(); race(); numbers(); }, birds() { showOptions(); matrix(); }, map: places})[S.view]();
+  ({board() { board(); latest(); }, race() { teams(); race(); numbers(); }, birds() { showOptions(); matrix(); }, map: places, check})[S.view]();
   fresh();
 }
 const where = () => S.region ? (S.region === "AU-ACT" || S.region === "AU-NT" ? "the " : "") + name(S.region) : "the world";
