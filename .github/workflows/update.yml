@@ -36,6 +36,7 @@ jobs:
       - name: Collect checklists from eBird
         env:
           EBIRD_KEY: ${{ secrets.EBIRD_KEY }}
+          TRIPS_CODE: ${{ secrets.TRIPS_CODE }}
           DAYS: ${{ inputs.days }}
         run: python -u update.py ${DAYS:+--days "$DAYS"}
       - name: Keep the private working data for next time
