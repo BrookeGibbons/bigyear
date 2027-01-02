@@ -2,7 +2,7 @@
   "season": 2027,
   "title": "Big Year 2027",
   "countries": ["AU"],
-  "trips": [],
+  "trips": [{"code": "CA-BC", "from": "2027-01-01", "to": "2027-02-02"}],
   "people": [
     {"name": "Holly Raudino",     "org": "DBCA",     "username": "cheekybirdo",   "ebirdName": "Holly Raudino", "profile": ""},
     {"name": "Kevin Crook",       "org": "DBCA",     "username": "kevcrook",      "ebirdName": "Kevin Crook", "profile": ""},
