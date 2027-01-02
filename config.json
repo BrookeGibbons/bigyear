@@ -3,6 +3,7 @@
   "title": "Big Year 2027",
   "countries": ["AU"],
   "trips": [{"code": "CA-BC", "from": "2027-01-01", "to": "2027-02-02"}],
+  "tripsUrl": "https://script.google.com/macros/s/AKfycbzZe-7V7eVnc0I-QJKOzDSgFWcUJNnLFTauxClxIN5wGhXLTV49iL6Q-aXLYgAwXW78/exec",
   "people": [
     {"name": "Holly Raudino",     "org": "DBCA",     "username": "cheekybirdo",   "ebirdName": "Holly Raudino", "profile": ""},
     {"name": "Kevin Crook",       "org": "DBCA",     "username": "kevcrook",      "ebirdName": "Kevin Crook", "profile": ""},
