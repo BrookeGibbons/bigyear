@@ -101,7 +101,7 @@ function render() {
   for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== "v-" + S.view;
   document.querySelectorAll("#tabs button").forEach(b => b.dataset.v === S.view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   lead();
-  ({board() { board(); latest(); }, race() { teams(); race(); numbers(); }, birds() { showOptions(); matrix(); }, map: places, check})[S.view]();
+  ({board() { board(); latest(); }, race() { teams(); race(); numbers(); }, birds() { showOptions(); matrix(); }, map: places, check, trips: tripsTab})[S.view]();
   fresh();
 }
 const where = () => S.region ? (S.region === "AU-ACT" || S.region === "AU-NT" ? "the " : "") + name(S.region) : "the world";
@@ -293,6 +293,59 @@ function check() {
   out.innerHTML = !missing.length ? `<p class="ok"><b>All ${n} of your ${year} birds are on the leaderboard.</b></p>`
     : `<p><b>${plural(missing.length, "bird")} not on the leaderboard yet</b>, out of ${n} in your file:</p><ul>${missing.map(r => `<li><b>${esc(plain(r.n) ? r.n : r.s)}</b> ${nice(r.d)}${/^S\d+$/.test(r.id) ? `, <a href="https://ebird.org/checklist/${r.id}" target="_blank" rel="noopener">see the sighting</a>` : ""}</li>`).join("")}</ul>
       <p>If you saved it in Merlin, log it again in eBird with the same date and place. If it’s already in eBird, check the checklist isn’t hidden. New checklists can take up to 4 hours to show here.</p>`;
+}
+
+/* Trips: kept by a small Google script, and only readable with the group code. */
+const T = {regions: null, counties: {}, list: null, ready: false};
+const MUST = ["US", "CA", "AU", "GB", "IN", "ES", "MX", "BR", "CO"];  // too busy to check as a whole
+const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ""; localStorage.setItem(k, v); } catch { return ""; } };
+const opts = (first, pairs) => `<option value="">${esc(first)}</option>` + pairs.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("");
+const byName = o => Object.entries(o).sort((a, b) => a[1].localeCompare(b[1]));
+async function tripsTab() {
+  if (T.ready) return; T.ready = true;
+  if (!D.tripsUrl) { $("#tripform").innerHTML = "<h2>Add a trip</h2><p>Trips aren’t switched on yet.</p>"; $("#t-list").innerHTML = `<p class="empty">Nothing to show yet.</p>`; return; }
+  $("#t-who").innerHTML = opts("Who are you?", byName(Object.fromEntries(D.people.map(p => [p.id, p.name])))); $("#t-who").value = keep("me"); if ($("#t-who").selectedIndex < 0) $("#t-who").value = "";
+  $("#t-code").value = keep("code");
+  const year = D.season; for (const k of ["#t-from", "#t-to"]) { $(k).min = `${year}-01-01`; $(k).max = `${year}-12-31`; }
+  $("#t-from").onchange = () => { $("#t-to").min = $("#t-from").value; };
+  $("#t-country").onchange = country; $("#t-state").onchange = county; $("#trip").onsubmit = addTrip; $("#t-code").onchange = () => loadTrips();
+  $("#t-list").onclick = e => { const b = e.target.closest("button"); if (b && confirm("Remove this trip?")) ask({action: "remove", id: b.dataset.id}, "Trip removed. Birds already counted stay on the board."); };
+  try { T.regions = await (await fetch("regions.json")).json(); } catch { T.ready = false; say("The country list couldn’t be loaded. Refresh to try again.", true); return; }
+  try { T.counties = await (await fetch("counties.json")).json(); } catch {}
+  $("#t-country").innerHTML = opts("Choose a country", Object.entries(T.regions).map(([k, v]) => [k, v.n]));
+  country(); loadTrips();
+}
+function country() {
+  const c = $("#t-country").value, s = c ? T.regions[c].s : {}, must = MUST.includes(c);
+  $("#t-state-l").hidden = !Object.keys(s).length; $("#t-state").required = must;
+  $("#t-state").innerHTML = opts(must ? "Choose a state or province" : "Anywhere in the country", byName(s)); county();
+}
+function county() {
+  const s = $("#t-state").value, all = T.counties[$("#t-country").value] || {}, mine = s ? Object.entries(all).filter(([k]) => k.startsWith(s + "-")) : [];
+  $("#t-county-l").hidden = !mine.length; $("#t-county").innerHTML = opts("Anywhere in the state", mine.sort((a, b) => a[1].localeCompare(b[1])));
+}
+function say(t, bad) { $("#t-msg").textContent = t; $("#t-msg").className = t ? bad ? "bad" : "good" : ""; }
+async function ask(body, done) {
+  const btn = $("#trip button"), saving = body.action !== "list"; if (saving) { btn.disabled = true; say("Saving…"); }
+  try {
+    // Plain text keeps this a simple request, which Google's scripts accept from another site.
+    const r = await (await fetch(D.tripsUrl, {method: "POST", body: JSON.stringify({...body, code: $("#t-code").value.trim()})})).json();
+    if (!r.ok) { say({"wrong code": "That group code isn’t right. Check it with whoever runs the site.", "bad trip": "Something’s missing. Check the place and dates."}[r.error] || "That didn’t save. Try again in a minute.", true); if (r.error === "wrong code") { T.list = null; showTrips(); } return false; }
+    keep("code", $("#t-code").value.trim()); T.list = r.trips; showTrips(); if (saving) say(done); else if ($("#t-msg").className === "bad") say(""); return true;
+  } catch { say("Couldn’t reach the trips list. Check your connection and try again.", true); return false; }
+  finally { if (saving) btn.disabled = false; }
+}
+const loadTrips = () => $("#t-code").value.trim() ? ask({action: "list"}) : showTrips();
+function addTrip(e) {
+  e.preventDefault(); const text = s => $(s).selectedOptions[0].textContent, c = $("#t-country").value, s = $("#t-state").value, k = $("#t-county").value, from = $("#t-from").value, to = $("#t-to").value;
+  if (to < from) { say("The last day is before the first day.", true); return; }
+  keep("me", $("#t-who").value);
+  ask({action: "add", trip: {who: text("#t-who"), place: [k && text("#t-county"), s && text("#t-state"), text("#t-country")].filter(Boolean).join(", "), code: k || s || c, from, to}}, "Trip added. Your birds there will show after the next few checks.");
+}
+function showTrips() {
+  const el = $("#t-list"); if (!T.list) { el.innerHTML = `<p class="empty">Enter the group code to see trips.</p>`; return; }
+  const today = new Date().toLocaleDateString("en-CA"), rows = [...T.list].sort((a, b) => (a.to < today) - (b.to < today) || a.from.localeCompare(b.from));
+  el.innerHTML = rows.length ? `<ul class="trips">${rows.map(t => `<li${t.to < today ? ' class="past"' : ""}><div><b>${esc(t.who)}</b> ${esc(t.place)}<small>${nice(t.from)} to ${nice(t.to)}${t.to < today ? ", finished" : t.from <= today ? ", there now" : ""}</small></div><button type="button" data-id="${esc(t.id)}" aria-label="Remove ${esc(t.who)}’s trip">Remove</button></li>`).join("")}</ul>` : `<p class="empty">No trips yet.</p>`;
 }
 
 /* Adding the site to a phone's home screen. */

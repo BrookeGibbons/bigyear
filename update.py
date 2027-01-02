@@ -11,7 +11,7 @@ Needs only Python 3.9+ and a free eBird API key in the EBIRD_KEY environment var
 eBird limits how many requests it will answer. This asks slowly, caps each run, and stops
 when eBird says so; the next run carries on from there. Please don't raise the limits.
 """
-import argparse, datetime as dt, hashlib, http.client, json, os, sys, time
+import argparse, datetime as dt, hashlib, http.client, json, os, re, sys, time
 import urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
@@ -23,6 +23,7 @@ MAX_REQUESTS = int(os.environ.get("EBIRD_MAX", "200"))  # per run
 CAP = 200  # the most checklists eBird returns for one region and day
 started = time.monotonic()
 calls = 0
+trip_left = None  # counts down while checking trips
 limited = False  # set once eBird tells us to stop
 
 
@@ -32,13 +33,17 @@ class EbirdTrouble(Exception):
 
 def get(path, **params):
     """GET one eBird endpoint, slowly. Backs off, then stops, if eBird is busy or says we ask too much."""
-    global calls, limited
+    global calls, limited, trip_left
     url = f"{API}/{path}" + ("?" + urllib.parse.urlencode(params) if params else "")
     for attempt in range(3):
         if limited:
             raise EbirdTrouble("eBird asked us to slow down")
         if calls >= MAX_REQUESTS:
             raise EbirdTrouble(f"reached this run's limit of {MAX_REQUESTS} requests")
+        if trip_left is not None and path.startswith("product/lists"):
+            if trip_left <= 0:
+                raise TripBudget()
+            trip_left -= 1
         time.sleep(PAUSE)
         calls += 1
         if calls % 25 == 0:
@@ -107,6 +112,8 @@ def feed(region, day, seen, split, thorough):
         print(f"  note: eBird didn't list {region} newest first, so this check is less reliable")
     found, floor = {r["subId"]: r for r in rows}, 0
     kids = children(region) if split else []
+    if trip_left is not None and len(kids) > max(0, trip_left - 1):
+        kids = []  # too many parts for a trip: take the lighter check instead
     if kids:
         for kid in kids:
             sub, low = feed(kid, day, seen, split, thorough)
@@ -118,6 +125,42 @@ def feed(region, day, seen, split, thorough):
         print(f"  note: {region} on {day} is very busy; some checklists may be missing")
     seen[key] = max(ids)
     return list(found.values()), floor
+
+
+TRIP_BUDGET = int(os.environ.get("EBIRD_TRIP_MAX", "90"))  # requests per run for all trips together
+CODE = re.compile(r"[A-Z]{2}(-[A-Z0-9]{1,3}(-[A-Z0-9]{2,3})?)?")
+
+
+class TripBudget(Exception):
+    """Trips have used their share of this run."""
+
+
+def load_trips(cfg, old):
+    """Trips from config.json plus those people add on the site. Bad entries are skipped."""
+    found, url, code = list(cfg.get("trips", [])), cfg.get("tripsUrl"), os.environ.get("TRIPS_CODE")
+    shared = old.get("sharedTrips", [])
+    if url and code:
+        try:
+            body = json.dumps({"action": "list", "code": code}).encode()
+            req = urllib.request.Request(url, data=body, headers={"Content-Type": "text/plain"})
+            with urllib.request.urlopen(req, timeout=40) as r:
+                answer = json.load(r)
+            if not answer.get("ok"):
+                raise ValueError(answer.get("error"))
+            shared = [{k: t[k] for k in ("code", "from", "to")} for t in answer["trips"]]
+        except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as e:
+            print(f"::warning::Couldn't read the trips list ({e}). Using the last copy.")
+    elif url:
+        print("::warning::Add the TRIPS_CODE secret so trips from the website can be read.")
+    good = {}
+    for t in found + shared:
+        try:
+            a, b = dt.date.fromisoformat(t["from"]), dt.date.fromisoformat(t["to"])
+            if CODE.fullmatch(t["code"]) and dt.timedelta(0) <= b - a <= dt.timedelta(days=366):
+                good[f"{t['code']} {a} {b}"] = (t["code"], a, b)
+        except (KeyError, TypeError, ValueError):
+            pass
+    return good, shared
 
 
 def region_name(code, cache):
@@ -234,6 +277,22 @@ def summarise(lists):
             "cells": [dict(zip(("p", "c", "r", "lat", "lng"), k), n=len(v)) for k, v in cells.items()]}
 
 
+def counties(args):
+    """County names for the trips tab, in the three countries where states are very busy. Refreshed yearly."""
+    saved = args.state.with_name("counties.json")
+    found = json.loads(saved.read_text(encoding="utf-8")) if saved.exists() else {}
+    week_ago = time.time() - 7 * 86400
+    for country in ("US", "CA", "AU"):
+        if country not in found and not limited and found.get("failed", 0) < week_ago:
+            try:
+                found[country] = {r["code"]: r["name"] for r in get(f"ref/region/list/subnational2/{country}.json")}
+            except (EbirdTrouble, KeyError, urllib.error.HTTPError) as e:
+                found["failed"] = time.time()
+                print(f"  note: no county list for {country} yet ({e})")
+    for path in (saved, args.out.with_name("counties.json")):
+        path.write_text(json.dumps(found, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, help="how many days back to look")
@@ -324,28 +383,33 @@ def main():
 
     home = cfg.get("home", ["AU-WA"])
 
+    trips, shared = load_trips(cfg, old)
+    trip_done = {k: v for k, v in old.get("tripDone", {}).items() if k in trips}
+    global trip_left
+
     def scan(day, thorough):
-        trips = [t["code"] for t in cfg.get("trips", []) if t["from"] <= day.isoformat() <= t["to"]]
-        areas = home + trips + [s for c in cfg.get("countries", []) for s in children(c)]
-        for area in dict.fromkeys(areas):
-            rows, floor = feed(area, day, seen_ids, area in home + trips, thorough)
-            ours = set()
-            for r in rows:
-                pid = wanted.get(norm(r.get("userDisplayName")))
-                if not pid:
-                    continue
-                where, n = place(r["loc"], regions), r.get("numSpecies")
-                known = lists.get(public_id(r["subId"], where["hs"]))
-                # Open a checklist when it's new or changed, and otherwise once a day to catch edits.
-                if known and known["p"] == pid and known.get("n") == n and known.get("checked") == today.isoformat():
-                    ours.add(known["id"])
-                else:
-                    ours.add(add(r["subId"], pid, where, n))
-            for cid, c in list(lists.items()):  # drop checklists that were deleted, hidden or moved to another day
-                if (c["d"] == day.isoformat() and cid not in ours and not c.get("extra")
-                        and (c["c"] == area or c["r"] == area) and c.get("sid", 0) >= floor):
-                    del lists[cid]
-            print(f"{day} {area}: {len(rows)} checklists, {len(ours - {None})} from the group")
+        for area in dict.fromkeys(home + [s for c in cfg.get("countries", []) for s in children(c)]):
+            scan_area(area, day, area in home, thorough)
+
+    def scan_area(area, day, split, thorough):
+        rows, floor = feed(area, day, seen_ids, split, thorough)
+        ours = set()
+        for r in rows:
+            pid = wanted.get(norm(r.get("userDisplayName")))
+            if not pid:
+                continue
+            where, n = place(r["loc"], regions), r.get("numSpecies")
+            known = lists.get(public_id(r["subId"], where["hs"]))
+            # Open a checklist when it's new or changed, and otherwise once a day to catch edits.
+            if known and known["p"] == pid and known.get("n") == n and known.get("checked") == today.isoformat():
+                ours.add(known["id"])
+            else:
+                ours.add(add(r["subId"], pid, where, n))
+        for cid, c in list(lists.items()):  # drop checklists that were deleted, hidden or moved to another day
+            if (c["d"] == day.isoformat() and cid not in ours and not c.get("extra")
+                    and (c["c"] == area or c["r"] == area) and c.get("sid", 0) >= floor):
+                del lists[cid]
+        print(f"{day} {area}: {len(rows)} checklists, {len(ours - {None})} from the group")
 
     scanned_to, back_from = old.get("scannedTo"), back and back.isoformat()
     try:
@@ -360,6 +424,25 @@ def main():
             back += dt.timedelta(days=1)
             back_from = back.isoformat()
         scanned_to, back_from = last_day.isoformat(), None
+        # Trips come last, with their own share of requests, so a busy place can't hold up everyone else.
+        trip_left = TRIP_BUDGET
+        try:
+            for key, (area, a, b) in sorted(trips.items()):
+                start = max(a, recent)
+                while start <= min(b, last_day):
+                    scan_area(area, start, True, False)
+                    start += dt.timedelta(days=1)
+            for key, (area, a, b) in sorted(trips.items()):  # days before a trip was added
+                start = dt.date.fromisoformat(trip_done.get(key, a.isoformat()))
+                while start <= min(b, last_day):
+                    if start < recent:
+                        scan_area(area, start, True, True)
+                    start += dt.timedelta(days=1)
+                    trip_done[key] = start.isoformat()
+        except TripBudget:
+            print("  note: trips have used their share of requests; the next run carries on")
+        finally:
+            trip_left = None
     except EbirdTrouble as e:
         deep = False
         print(f"::warning::Stopped early: {e}. Saving what was found; the next run carries on.")
@@ -398,11 +481,12 @@ def main():
         sp.pop("ph", None)
     photos = dict(old.get("photos", {}))
     add_photos(species, photos, today)
-    state = {"photos": photos, "season": cfg["season"], "title": cfg["title"], "updated": now.isoformat(timespec="minutes"),
+    state = {"photos": photos, "sharedTrips": shared, "tripDone": trip_done, "season": cfg["season"], "title": cfg["title"], "updated": now.isoformat(timespec="minutes"),
             "scannedTo": scanned_to, "backfillFrom": back_from,
             "deep": today.isoformat() if deep else old.get("deep"), "seenIds": seen_ids, "children": _children, "matched": matched, "people": people, "regions": regions,
             "species": species, "checklists": sorted(lists.values(), key=lambda c: (c["d"], c["t"], c["id"]))}
     public = {k: state[k] for k in ("season", "title", "updated", "people", "regions", "species")}
+    public["tripsUrl"] = cfg.get("tripsUrl", "")
     public["scannedTo"] = last_day.isoformat()
     public |= {"source": "Summaries derived from eBird.org data", "terms": "https://www.birds.cornell.edu/home/ebird-data-access-terms-of-use/"}
     public |= summarise(state["checklists"])
@@ -412,6 +496,7 @@ def main():
         tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         tmp.replace(path)
 
+    counties(args)
     print(f"\nDone: {len(lists)} checklists, {len(species)} species, {calls} requests to eBird")
     for p in people:
         n = sum(c["p"] == p["id"] for c in lists.values())

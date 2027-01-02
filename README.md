@@ -21,6 +21,16 @@ Leave it as `""` until you know it, so that a stranger with the same name isn't 
 `profile` makes their name on the leaderboard link to their eBird profile. Ask each person to open their own profile on eBird and send you the address, which looks like `https://ebird.org/profile/MTIzNDU2`. eBird only shows profiles to people who are logged in.
 When you add someone, the next runs go back to 1 January for them. That takes many requests, so add people as early as you can: later in the year it could take days to catch up.
 
+## The Trips tab
+
+People add their own trips on the site. They're stored by a small Google script (`trips-script/Code.gs`), not in this repository, and need a group code to read or change.
+- `tripsUrl` in `config.json` is the script's web address, ending in `/exec`.
+- The `TRIPS_CODE` secret is the same group code that's in the script.
+- If you change the script, use **Deploy > Manage deployments > Edit > New version**, so the address stays the same.
+- All trips together use at most 90 requests per run, and the next run carries on.
+
+You can still add trips by hand, as below.
+
 ## Overseas trips
 
 Western Australia is checked thoroughly, and the other states more lightly. eBird limits how many requests it answers, so overseas places aren't checked at all unless you list them. Please list trips as they come up:

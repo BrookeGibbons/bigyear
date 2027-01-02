@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -25,11 +25,12 @@
   <p id="demo" hidden>Made-up birders and sightings, to show how it looks.</p>
 </div></header>
 <nav id="tabs" aria-label="Sections">
-  <button type="button" data-v="board"><svg viewBox="0 0 24 24"><path d="M4 20v-7h5v7M9.500 20V5h5v15M15 20V9h5v11"/></svg>Leaderboard</button>
+  <button type="button" data-v="board"><svg viewBox="0 0 24 24"><path d="M4 20v-7h5v7M9.500 20V5h5v15M15 20V9h5v11"/></svg>Leaders</button>
   <button type="button" data-v="race"><svg viewBox="0 0 24 24"><path d="M3 19l6-7 4 3 8-10M15 5h6v6"/></svg>Race</button>
   <button type="button" data-v="birds"><svg viewBox="0 0 24 24"><path d="M3 17c6 2 13 1 14-7l4-2-4-1c-1-3-6-4-8 0-1 4-3 7-6 10zM10 18v3M13 17v4"/></svg>Birds</button>
   <button type="button" data-v="map"><svg viewBox="0 0 24 24"><path d="M12 21c5-6 7-9 7-12a7 7 0 10-14 0c0 3 2 6 7 12z"/><circle cx="12" cy="9" r="2.500"/></svg>Map</button>
   <button type="button" data-v="check"><svg viewBox="0 0 24 24"><path d="M3 6l2 2 3-4M3 16l2 2 3-4M12 6h9M12 16h9"/></svg>My list</button>
+  <button type="button" data-v="trips"><svg viewBox="0 0 24 24"><path d="M21 3L3 10.500l7 3.500 3.500 7zM10 14l4-4"/></svg>Trips</button>
 </nav>
 <main class="wrap">
   <div class="filters">
@@ -82,6 +83,26 @@
       <p class="note">Your file stays on your device. It isn’t uploaded or saved anywhere.</p>
     </section>
   </div>
+
+  <div class="view" id="v-trips">
+    <section id="tripform">
+      <h2>Add a trip</h2>
+      <p>Birding outside WA? Add where you’re going so your birds there get counted. WA is always checked, and other Australian states are checked lightly.</p>
+      <form id="trip">
+        <label>Your name <select id="t-who" required></select></label>
+        <label>Country <select id="t-country" required></select></label>
+        <label id="t-state-l">State or province <select id="t-state"></select></label>
+        <label id="t-county-l" hidden>County or district (optional) <select id="t-county"></select></label>
+        <label>First day <input id="t-from" type="date" required></label>
+        <label>Last day <input id="t-to" type="date" required></label>
+        <label>Group code <input id="t-code" type="text" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <button class="pill solid">Add trip</button>
+      </form>
+      <p class="note">Trips aren’t shown publicly. Only people with the group code can see them.</p>
+      <p id="t-msg" role="status"></p>
+    </section>
+    <section><h2>Everyone’s trips</h2><div id="t-list"></div></section>
+  </div>
 </main>
 <footer class="wrap">
 <p>Bird data from <a href="https://ebird.org">eBird.org</a>, Cornell Lab of Ornithology, used under <a href="https://www.birds.cornell.edu/home/ebird-data-access-terms-of-use/">eBird’s terms of use</a>. This site isn’t run or endorsed by eBird. Bird photos from <a href="https://www.inaturalist.org">iNaturalist</a>; tap one for its photographer and licence. Counts cover public checklists only, so they can differ slightly from your own eBird totals.</p></footer>
@@ -100,6 +121,6 @@
 </dialog>
 <div id="tip" role="status" hidden></div>
 <script src="vendor/leaflet.js"></script>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
